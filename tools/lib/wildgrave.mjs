@@ -53,6 +53,14 @@ export function sceneNumbers() {
   return { half: [+half[1], +half[2]], pitch: +pitch[1], facings: [...facings[1].matchAll(/&"(\w+)"/g)].map((m) => m[1]), rows: load().sheet.rows };
 }
 
+/** The game's common palette, read from its source: a set of "#rrggbb". */
+export function gamePalette() {
+  const list = readFileSync(join(WILDGRAVE, "tools", "build_wildgrave_art.py"), "utf8").match(/PALETTE_HEX[^=]*= \[([\s\S]*?)\n\]/);
+  const colors = [...(list?.[1] ?? "").matchAll(/"(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase());
+  if (colors.length < 40) throw new Error("Wildgrave's palette has moved: update tools/lib/wildgrave.mjs");
+  return new Set(colors);
+}
+
 // the middle of a cell in the open, on ground.png: its cell (0, 0) has its north corner in the middle of the top edge
 const CELL = [11.5, 13.5];
 /** A piece of the trial ground, w x h, with that cell's centre at (x, y), and its grid. */

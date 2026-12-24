@@ -52,6 +52,7 @@
 
 - 작업은 `quarter-view`에서 합니다. `main`은 upstream과 같은 상태로만 둡니다.
 - 승인받은 작업 단위마다 검증하고 `origin quarter-view`에 커밋·push합니다.
+- 공개 저장소이므로 커밋 이메일은 GitHub noreply 주소입니다. 이 저장소의 로컬 git 설정에 넣어 두었습니다.
 - upstream을 받아올 때는 `git fetch upstream`과 `git log main..upstream/main`으로 내용을 먼저 보고하고, 승인을 받은 뒤 `main`을 `--ff-only`로 옮기고 `quarter-view`에 merge합니다.
 
 ## 검증과 보고
@@ -65,7 +66,8 @@
 
 작업마다 이 절을 고칩니다.
 
-- 끝남: 1단계 지침, 2단계 투영 기능과 내보내기. `src/iso/`에는 시험용 `_calibrate.js`만 있고 게임에 쓸 효과는 아직 없습니다.
-- 기다림: 사용자가 2단계 결과를 보고, 시트 형식의 요구 사항을 Wildgrave 담당 에이전트에게 전달합니다.
-- 다음: 첫 묶음 7종(`holy/heal-aoe`, `ice/frost-nova`, `arcane/rune-circle`, `impacts/ground-slam`, `melee/sword-slash`, `projectiles/arrow`, `status/burning`).
+- 끝남: 1단계 지침, 2단계 투영 기능과 내보내기, 첫 묶음 7종(`holy/heal-aoe`, `ice/frost-nova`, `arcane/rune-circle`, `impacts/ground-slam`, `status/burning`, `melee/sword-slash`, `projectiles/arrow`).
+- 기다림: 첫 묶음에 대한 사용자의 확인. 효과와 스킬의 짝, 반경, 색은 `[제안]`입니다. 확인을 받기 전에는 다음 묶음을 시작하지 않습니다.
+- 기다림: 시트 형식의 요구 사항과 문서 변경 표는 사용자가 Wildgrave 담당 에이전트에게 전달합니다. 그 전까지는 게임 쪽 변환 없이 이 저장소의 시트와 비교 이미지로만 검증합니다.
+- 다음: 둘째 묶음. 목록은 정해지지 않았습니다.
 - `[보류]` `status/rage`의 빨강은 `feel.md`의 버프 색 규칙과 충돌합니다. 상태 효과 차례에 사용자에게 다시 묻습니다.

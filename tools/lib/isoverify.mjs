@@ -8,8 +8,8 @@ import {
   createFrame, clearFrame, isoPainterFor, viewOf, project, cells, dirNames, GroundParticles, P, Rng, TILE, PITCH, FACINGS, ANGLES, LAYERS, WHITE, TAU,
 } from "../../src/core/index.js";
 import { ROOT, allIds } from "./fxlib.mjs";
-import { ISO_DIR, loadIso, renderIso, isoSheet } from "./isolib.mjs";
-import { hasWildgrave, sceneNumbers, WILDGRAVE } from "./wildgrave.mjs";
+import { ISO_DIR, loadIso, renderIso, isoSheet, stageOf } from "./isolib.mjs";
+import { hasWildgrave, sceneNumbers, gamePalette, WILDGRAVE } from "./wildgrave.mjs";
 
 const near = (a, b, d) => Math.abs(a - b) <= d;
 const deg = (r) => (r * 180) / Math.PI;
@@ -130,7 +130,7 @@ const geometry = {
 async function effect(id) {
   const errors = [], fx = await loadIso(id), { meta, iso } = fx.mod, dirs = iso.dirs ?? 1;
   if (/Math\.random/.test(readFileSync(fx.file, "utf8"))) errors.push("uses Math.random: use a seeded Rng");
-  for (const v of [iso.size, iso.origin]) if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isInteger)) throw new Error("iso.size and iso.origin must be [x, y] in whole pixels");
+  for (const v of Object.values(stageOf(fx.mod))) if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isInteger)) throw new Error("iso.size and iso.origin must be [x, y] in whole pixels");
   const unknown = Object.keys(fx.mod.create({ ...meta.options, seed: 1 }, viewOf(dirNames(dirs)[0]))).filter((k) => !["update", ...LAYERS].includes(k));
   if (unknown.length) errors.push(`create returns ${unknown}: layers are ${LAYERS.join(", ")}`);
   const r = renderIso(fx, { dirs, layers: true, seed: 1 });
@@ -142,6 +142,7 @@ async function effect(id) {
     const { json } = isoSheet(fx, r, l), m = json.meta.wildgrave;
     if (json.frames.length !== r.dirs.length * r.n || m.frame_w !== r.w || m.pivot.x !== r.pivot[0] || m.durations_ms.length !== r.n) errors.push(`${l}: the sheet doesn't match the others`);
   }
+  if (id !== "_calibrate") errors.push(...drawnForTheGame(r), ...reaches(fx, r));
   // a loop's last step is like its others
   if (meta.loop && r.n > 2)
     for (const l of r.layers) {
@@ -150,6 +151,46 @@ async function effect(id) {
       if (seam > Math.max(12, 2 * steps[Math.floor(steps.length * 0.9)])) errors.push(`${l}: the loop has a seam (${seam} px change)`);
     }
   return { errors, note: `${r.dirs.length} x ${r.n} frames of ${r.w}x${r.h}, ${r.layers.join(" ")}` };
+}
+
+/** The game's sheets are opaque and in its palette, so what isn't would change on the way there. */
+function drawnForTheGame(r) {
+  if (!hasWildgrave()) return ["colours not checked: no Wildgrave"];
+  const palette = gamePalette(), wrong = new Map();
+  let faint = 0;
+  for (const l of r.layers)
+    for (const d of r.dirs)
+      for (const f of r.frames[l][d])
+        for (let i = 0; i < f.length; i += 4) {
+          if (!f[i + 3]) continue;
+          if (f[i + 3] < 255) faint++;
+          const c = "#" + [f[i], f[i + 1], f[i + 2]].map((v) => v.toString(16).padStart(2, "0")).join("");
+          if (!palette.has(c)) wrong.set(c, (wrong.get(c) ?? 0) + 1);
+        }
+  const errors = [];
+  if (faint) errors.push(`${faint} half-transparent px`);
+  if (wrong.size) errors.push(`${wrong.size} colours outside the game's palette: ${[...wrong].slice(0, 5).map(([c, n]) => `${c} (${n} px)`).join(", ")}`);
+  return errors;
+}
+
+/** An effect with a radius reaches exactly that far on the ground, at its own radius and at others. */
+function reaches(fx, r) {
+  const own = fx.mod.meta.options?.radius, errors = [];
+  if (!own) return errors;
+  for (const n of [own, own * 0.6, own * 1.5]) {
+    const q = n === own ? r : renderIso(fx, { layers: true, options: { radius: n } }), want = cells(n), x = [0, 0], y = [0, 0];
+    if (q.spill) errors.push(`radius ${n.toFixed(1)}: ${q.spill} px fall outside iso.size`);
+    if (!near(q.radius, n, 1e-9)) errors.push(`radius ${n.toFixed(1)}: the sheet says ${q.radius}`);
+    for (const f of q.frames.ground.omni)
+      for (let i = 3; i < f.length; i += 4) {
+        if (!f[i]) continue;
+        const px = ((i - 3) / 4) % q.w, py = Math.floor(i / 4 / q.w);
+        x[0] = Math.min(x[0], px - q.pivot[0]); x[1] = Math.max(x[1], px + 1 - q.pivot[0]);
+        y[0] = Math.min(y[0], py - q.pivot[1]); y[1] = Math.max(y[1], py + 1 - q.pivot[1]);
+      }
+    if (![[-x[0], want], [x[1], want], [-y[0], want / 2], [y[1], want / 2]].every(([v, w]) => near(v, w, 3))) errors.push(`radius ${n.toFixed(1)}: the ground is drawn from ${x[0]}, ${y[0]} to ${x[1]}, ${y[1]}, not ${want.toFixed(0)} x ${(want / 2).toFixed(0)}`);
+  }
+  return errors;
 }
 
 // ---- the side view, pixel for pixel, against another version of this repository

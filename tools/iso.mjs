@@ -42,41 +42,57 @@ function board(cells, cols, zoom) {
 }
 
 async function look(id) {
-  const fx = await loadIso(id, flags.as), zoom = +(flags.zoom ?? 2), at = (flags.at ?? "0,0,0").split(",").map(Number);
+  const fx = await loadIso(id, flags.as), show = fx.mod.iso?.show ?? {}, at = flags.at?.split(",").map(Number) ?? show.at ?? [0, 0, 0];
   const r = renderIso(fx, { dirs: flags.dirs && +flags.dirs, layers: true, options: flags.opts ? JSON.parse(flags.opts) : undefined });
   if (r.spill) console.error(`${id}  ${r.spill} px fell outside iso.size: grow it`);
   // room for the effect wherever its direction puts it, and for the knight
-  const box = [80, 100, 80, 30];
+  const box = [64, 98, 64, 26];
   for (const d of r.dirs) {
     const [a, b, c] = viewOf(d).at(...at), sx = a, sy = b * 0.5 - c * 0.87;
     box[0] = Math.max(box[0], r.pivot[0] - sx); box[1] = Math.max(box[1], r.pivot[1] - sy);
     box[2] = Math.max(box[2], r.w - r.pivot[0] + sx); box[3] = Math.max(box[3], r.h - r.pivot[1] + sy);
   }
   const [l, u, rt, dn] = box.map((v) => Math.ceil(v) + 12), w = l + rt, h = u + dn, foot = [l, u];
-  const shot = (dir, i) => onScene(r, dir, i, { w, h, foot, at: viewOf(dir).at(...at), body: !flags["no-body"], grid: !flags["no-grid"] });
+  const shot = (dir, i) => onScene(r, dir, i, { w, h, foot, at: viewOf(dir).at(...at), body: !flags["no-body"], grid: !flags["no-grid"], pose: show.pose?.(i / r.fps) });
+  const zoom = +(flags.zoom ?? (w > 300 ? 1 : 2));
   const dir = join(flags.out ?? join(ROOT, ".look"), id.replace(/(^|\/)_/, "$1")), base = flags.name ?? "compare", made = [];
   const side = existsSync(join(FX_DIR, id + ".js")) ? await loadEffect(id) : null, s = side && renderFrames(side, { fps: r.fps });
-  const best = flags.t ? Math.min(r.n - 1, Math.round(flags.t * r.fps)) : busiest(r), first = r.dirs[r.dirs.length > 1 ? 1 : 0];
-  // the same moments of both views, one above the other
-  const picks = [0.12, 0.3, 0.55, 0.8].map((k) => Math.round(k * (r.n - 1)));
-  if (!picks.includes(best)) (picks.push(best), picks.sort((a, b) => a - b));
-  const cells = [];
-  if (s) for (const i of picks) cells.push({ w: s.w, h: s.h, data: s.frames[Math.min(i, s.n - 1)].color, text: `side ${(i / r.fps).toFixed(2)}s` });
-  for (const i of picks) cells.push({ w, h, data: shot(first, i).data, text: `quarter ${first === "omni" ? "" : first + " "}${(i / r.fps).toFixed(2)}s` });
-  made.push(save(join(dir, `${base}.png`), board(cells, picks.length, 1).png()));
+  const best = flags.t || show.t !== undefined ? Math.min(r.n - 1, Math.round((flags.t ?? show.t) * r.fps)) : busiest(r), first = r.dirs[r.dirs.length === 8 ? 2 : 0];
+  // each view's own moments, from its start to its end; every frame of a short quarter view
+  const spread = (n, k) => (n <= k ? Array.from({ length: n }, (_, i) => i) : Array.from({ length: k }, (_, i) => Math.round(((i + 0.5) / k) * n - 0.5)));
+  const picks = spread(r.n, 9), wide = w > 300 ? 3 : 5, rows = [];
+  if (s) rows.push(board(spread(s.n, 6).map((i) => ({ w: s.w, h: s.h, data: s.frames[i].color, text: `side ${(i / r.fps).toFixed(2)}s` })), 6, 1));
+  rows.push(board(picks.map((i) => ({ w, h, data: shot(first, i).data, text: `quarter ${first === "omni" ? "" : first + " "}${(i / r.fps).toFixed(2)}s` })), Math.min(picks.length, wide), 1));
+  made.push(save(join(dir, `${base}.png`), stack(rows).png()));
+  // the chosen moment three times as big; of a few directions when there are several
+  const some = r.dirs.length === 8 ? r.dirs.filter((_, i) => i % 2) : r.dirs.length === 16 ? [0, 2, 5, 12].map((i) => r.dirs[i]) : r.dirs;
+  made.push(save(join(dir, `${base}_x3.png`), board(some.map((d) => ({ w, h, data: shot(d, best).data, text: `${d === "omni" ? "" : d + " "}${(best / r.fps).toFixed(2)}s x3` })), Math.min(2, some.length), 3).png()));
   if (r.dirs.length > 1) {
     const all = r.dirs.map((d) => ({ w, h, data: shot(d, best).data, text: d }));
     made.push(save(join(dir, `${base}_dirs.png`), board(all, 4, 1).png()));
   }
-  // both views playing side by side; every direction when there are 8
-  const moving = r.dirs.length === 8 ? r.dirs : [first];
-  const frames = Array.from({ length: r.n }, (_, i) => board([
-    ...(s ? [{ w: s.w, h: s.h, data: s.frames[Math.min(i, s.n - 1)].color, text: "side" }] : []),
-    ...moving.map((d) => ({ w, h, data: shot(d, i).data, text: d === "omni" ? "quarter" : d })),
-  ], moving.length === 8 ? 3 : 2, moving.length === 8 ? 1 : zoom));
+  // both views playing side by side; every direction when there are several. The shorter one starts over while the longer plays on
+  const moving = r.dirs.length > 1 ? r.dirs : [first], cols = moving.length > 1 ? 4 : 1, rest = r.loop ? 0 : 5, turn = r.n + rest;
+  const total = s ? Math.max(turn, Math.ceil((s.n + (side.meta.loop ? 0 : rest)) / turn) * turn) : turn, blank = canvas(w, h);
+  const frames = Array.from({ length: total }, (_, i) => {
+    const j = i % turn, quarter = board(moving.map((d) => ({ w, h, data: j < r.n ? shot(d, j).data : still(d), text: d === "omni" ? "quarter" : d })), cols, zoom);
+    return s ? stack([board([{ w: s.w, h: s.h, data: s.frames[side.meta.loop ? i % s.n : Math.min(i, s.n - 1)].color, text: "side" }], 1, zoom), quarter], cols === 1) : quarter;
+  });
+  function still(d) { return onScene({ ...r, frames: {} }, d, 0, { w, h, foot, body: !flags["no-body"], grid: !flags["no-grid"], pose: show.pose?.(r.n / r.fps) }).data ?? blank.data; }
   const gif = join(dir, `${base}.gif`);
   if (writeVideo(gif, { w: frames[0].w, h: frames[0].h, fps: r.fps, frames: frames.map((f) => ({ color: f.data })) }, 1)) made.push(gif);
-  console.log(`${id}  ${r.w}x${r.h}, pivot ${r.pivot}, ${r.dirs.length} x ${r.n} frames, ${r.layers.join(" ")}\n  ${made.join("\n  ")}`);
+  console.log(`${id}  ${r.w}x${r.h}, pivot ${r.pivot}, radius ${r.radius.toFixed(2)}, ${r.dirs.length} x ${r.n} frames, ${r.layers.join(" ")}\n  ${made.join("\n  ")}`);
+}
+/** Pictures under each other, or beside each other. */
+function stack(imgs, beside = false) {
+  const sum = (k) => imgs.reduce((n, i) => n + i[k], 0), most = (k) => Math.max(...imgs.map((i) => i[k]));
+  const img = beside ? canvas(sum("w"), most("h"), INK) : canvas(most("w"), sum("h"), INK);
+  let at = 0;
+  for (const i of imgs) {
+    img.paste(i.data, i.w, i.h, beside ? at : 0, beside ? 0 : at);
+    at += beside ? i.w : i.h;
+  }
+  return img;
 }
 /** The frame with the most on it. */
 function busiest(r) {

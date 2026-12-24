@@ -3,7 +3,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { createFrame, clearFrame, createFx, composite, fromSide, viewOf, dirNames, cells, TILE, LAYERS } from "../../src/core/index.js";
+import { createFrame, clearFrame, createFx, composite, resolveOptions, fromSide, viewOf, dirNames, cells, TILE, LAYERS } from "../../src/core/index.js";
 import { ROOT, FX_DIR, allIds, loadEffect, resolveIds, edgeFade, canvas, save, writeVideo } from "./fxlib.mjs";
 
 export const ISO_DIR = join(ROOT, "src", "iso");
@@ -35,12 +35,18 @@ export async function loadIso(id, plane) {
   return fx;
 }
 
+/** The canvas and the pivot on it; an effect may work them out from its options. */
+export function stageOf({ meta, iso }, options) {
+  const o = resolveOptions(meta, options), get = (v) => (typeof v === "function" ? v(o) : v);
+  return { size: get(iso.size), origin: get(iso.origin) };
+}
+
 /**
  * Render every direction. Returns { w, h, pivot, fps, n, loop, dirs, layers, radius, spill, frames: { layer: { dir: [RGBA] } } }.
  * All frames share one size, one pivot and one count. opts: { dirs: 1|8|16 (the effect's own number otherwise), layers (keep them apart), fps, seed, options }.
  */
 export function renderIso(fx, opts = {}) {
-  const { meta, iso } = fx.mod, [W, H] = iso.size, [OX, OY] = iso.origin, dirs = dirNames(opts.dirs ?? iso.dirs ?? 1), fps = opts.fps ?? FPS;
+  const { meta, iso } = fx.mod, { size: [W, H], origin: [OX, OY] } = stageOf(fx.mod, opts.options), dirs = dirNames(opts.dirs ?? iso.dirs ?? 1), fps = opts.fps ?? FPS;
   const n = meta.loop ? Math.max(1, Math.round(meta.duration * fps)) : Math.ceil(meta.duration * fps - 1e-6) + 1;
   const dt = meta.loop ? meta.duration / n : 1 / fps, names = opts.layers ? LAYERS : ["all"];
   const cw = W + M * 2, ch = H + M * 2, frame = createFrame(cw, ch, -M, -M), raw = {}, drawn = {};

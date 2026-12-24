@@ -19,33 +19,50 @@
 효과 하나는 `src/iso/<분류>/<이름>.js`입니다. 옆 화면 원본이 있으면 같은 이름을 쓰고, 원본 파일은 고치지 않습니다. 이름이 `_`로 시작하는 파일은 효과가 아닙니다.
 
 ```js
-import { cells, GroundParticles, P, Rng, fit, ease, TAU, WHITE } from "../../core/index.js";
+import { cells, clamp, ease, rand, TAU } from "../../core/index.js";
 import { meta as side } from "../../fx/ice/frost-nova.js";
+import { FROST, brokenHoop, gem, inked, isNear, stage } from "../_lib.js";
 
-export const meta = { ...side, duration: 1 };
+export const meta = { ...side, duration: 6 / 12, fps: 12, options: { palette: FROST, radius: 2, seed: 1 } };
 export const iso = {
-  size: [360, 260], origin: [180, 170], // 그리는 판과 피벗. 내보낼 때 남는 곳은 잘립니다
-  dirs: 1,                              // 1, 8, 16
-  radius: 2,                            // 판정 범위(칸). 게임의 radius_cells가 됩니다
+  ...stage(60),              // size와 origin: 그리는 판과 피벗. 바닥 위로 60px을 비웁니다
+  dirs: 1,                   // 1, 8, 16
+  radius: (o) => o.radius,   // 판정 범위(칸). 게임의 radius_cells가 됩니다
+  show: { t: 0.25 },         // look이 3배로 보여 줄 순간
 };
 
 export function create(o, view) {
-  const C = fit(o.palette, 8), R = cells(iso.radius), ps = new GroundParticles({ rng: new Rng(o.seed), gravity: 2 });
-  for (let i = 0; i < 40; i++) {
-    const g = (i / 40) * TAU;
-    ps.toss(P.GRIT, [0, 0, 0], [Math.cos(g) * 260, Math.sin(g) * 260, 300], 0.8, C[6], 1);
-  }
-  const front = (t) => R * ease.outCubic(Math.min(1, t / 0.5));
+  const R = cells(o.radius);
+  const spikes = (p, t, near) => {
+    for (let i = 0; i < 12; i++) {
+      const g = ((i + rand(i, o.seed)) / 12) * TAU, h = 30 * ease.outCubic(clamp(t / 0.2)) * (1 - clamp((t - 0.3) / 0.15));
+      if (isNear(g) === near) gem(p.stand([Math.cos(g) * R * 0.7, Math.sin(g) * R * 0.7, 0]), h * (near ? 0.6 : 1), 9, 0, o.palette);
+    }
+  };
   return {
-    update: (dt) => ps.update(dt),
-    ground(p, t) { if (t < 0.9) p.hoop(front(t), t < 0.1 ? WHITE : C[5]); },
-    back: (p) => ps.draw(p, "back"),
-    front: (p) => ps.draw(p, "front"),
+    ground(p, t) { inked(p, (q) => brokenHoop(q, R * ease.outCubic(clamp((t + 1 / 12) / 0.25)), 5, o.palette.slice(2), { gap: clamp((t - 0.25) / 0.25), seed: o.seed })); },
+    back: (p, t) => spikes(p, t, false),
+    front: (p, t) => spikes(p, t, true),
   };
 }
 ```
 
+`size`와 `origin`은 값이거나 옵션을 받는 함수입니다. 반경이 옵션인 효과는 `stage(위로 비울 px)`를 쓰면 반경에 맞춰 판이 커지고 작아집니다.
+
 `create`는 층 이름의 함수들과 `update`(없어도 됨)를 돌려줍니다. 시간만의 함수인 효과도 같은 꼴입니다. 한 번 나오는 효과는 `duration`에 아무것도 남기지 않습니다.
+
+## 게임의 그림체
+
+첫 묶음 7종이 본보기입니다. 근거는 `AGENTS.md`의 표에 있는 `feel.md`와 `ASSET_PIPELINE.md`입니다.
+
+- **색:** 모든 픽셀은 불투명하고 게임 팔레트의 색입니다. 빛 번짐, 디더, 반투명을 쓰지 않습니다. 색 묶음은 `src/iso/_lib.js`에서 고르고, 원본의 색이 팔레트에 없으면 짝이 되는 스킬의 색을 씁니다.
+- **사라짐:** 옅어지지 않고 조각나며 작아집니다.
+- **빛과 무게:** 빛은 왼쪽 위에서 옵니다. 오른쪽과 아래에 어두운 선을 두르고(`inked`), 바닥의 고리는 가까운 쪽이 두껍습니다(`brokenHoop`).
+- **시간:** 초당 12프레임의 칸에 맞춥니다. 원본의 길이를 그대로 쓰지 않고 짝이 되는 스킬의 길이로 줄입니다.
+- **반경:** 짝이 되는 Wildgrave 스킬의 문서에서 가져와 `options.radius`의 기본값으로 둡니다. 짝이 없으면 2.5칸입니다. 바닥 그림은 정확히 그 반경까지 닿습니다.
+- **옵션:** 크기, 반경, 색은 `meta.options`에 두어 `--opts '{"radius":2.5}'`로 바꿀 수 있게 합니다.
+
+`_lib.js`에는 이 밖에 `thrown`(던진 물체의 위치), `splinter`(날아가는 조각), `cloud`(먼지와 연기), `boulder`(돌), `gem`(결정)이 있습니다. 새 효과를 그리기 전에 먼저 봅니다.
 
 ## 층
 
@@ -95,11 +112,18 @@ export function create(o, view) {
 ## 보기
 
 ```
-node tools/iso.mjs look <id>            옆 화면 원본과 쿼터뷰를 나란히: .look/<id>/compare.png, compare.gif
-node tools/iso.mjs look <id> --t 0.4    방향이 여럿이면 그 순간의 모든 방향: compare_dirs.png
+node tools/iso.mjs look <id>            .look/<id>/에 아래 그림을 씁니다
+node tools/iso.mjs look <id> --t 0.4    3배 확대와 모든 방향 그림의 순간을 고릅니다
 ```
 
-Wildgrave 시험 장면의 바닥과 기사 위에 얹습니다. 투사체는 `--at 앞,오른쪽,높이`로 몸에서 떨어뜨려 봅니다. 바닥도 방향도 없는 옆 화면 효과는 `--as stand|aim|along`으로 그대로 얹어 볼 수 있습니다. 쓰기로 하면 `src/iso/`에 `fromSide(원본, "stand")`로 등록합니다.
+| 파일 | 담는 것 |
+|---|---|
+| `compare.png` | 옆 화면 원본의 여러 순간과 쿼터뷰의 모든 프레임 |
+| `compare_x3.png` | 한 순간의 3배 확대. 방향이 여럿이면 네 방향 |
+| `compare_dirs.png` | 한 순간의 모든 방향 (방향이 여럿일 때) |
+| `compare.gif` | 옆 화면 원본과 쿼터뷰. 짧은 쪽을 되풀이합니다 |
+
+Wildgrave 시험 장면의 바닥과 기사 위에 얹습니다. 투사체는 `--at 앞,오른쪽,높이`로 몸에서 떨어뜨려 봅니다. 효과마다 `iso.show`에 볼 순간 `t`, 놓을 자리 `at`, 기사의 자세 `pose(t)`를 적어 두면 늘 같은 모습으로 봅니다. 바닥도 방향도 없는 옆 화면 효과는 `--as stand|aim|along`으로 그대로 얹어 볼 수 있습니다. 쓰기로 하면 `src/iso/`에 `fromSide(원본, "stand")`로 등록합니다.
 
 ## 내보내기
 
@@ -120,4 +144,4 @@ node tools/render.mjs <id> --view iso --layers --sheet
 node tools/iso.mjs verify
 ```
 
-투영 값이 Wildgrave와 같은지, 원·방향·입자가 제자리에 그려지는지, `src/iso`의 효과가 규칙을 지키는지, 옆 화면 효과가 `main`과 모든 프레임에서 같은지 봅니다. upstream을 받아온 뒤에도 돌립니다.
+투영 값이 Wildgrave와 같은지, 원·방향·입자가 제자리에 그려지는지, `src/iso`의 효과가 규칙을 지키는지(판 밖으로 나가지 않음, 불투명, 게임 팔레트, 반경을 바꿔도 바닥 그림이 그 반경에 정확히 닿음), 옆 화면 효과가 `main`과 모든 프레임에서 같은지 봅니다. upstream을 받아온 뒤에도 돌립니다. `--quick`은 마지막의 옆 화면 비교를 건너뛰므로 그리는 동안에만 씁니다.

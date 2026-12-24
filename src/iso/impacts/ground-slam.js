@@ -1,0 +1,132 @@
+// A boulder comes down: for the stone of Wildgrave's catapult that stuns. The side view's flash, dent, cracks, racing
+// fronts, rocks and dust, thrown out over a real circle; the front is a crest of broken earth that stops at the reach.
+
+import { cells, hex, Rng, clamp, ease, rand, TAU } from "../../core/index.js";
+import { meta as side } from "../../fx/impacts/ground-slam.js";
+import { DUST, EARTH, FIRE, STONE, boulder, brokenHoop, cloud, heading, inked, isNear, splinter, stage, thrown } from "../_lib.js";
+
+export const meta = { ...side, duration: 7 / 12, fps: 12, options: { palette: FIRE, earth: EARTH, dust: DUST, stone: STONE, radius: 2.5, seed: 5 } };
+export const iso = { ...stage(110), dirs: 1, radius: (o) => o.radius, show: { t: 1 / 6 } };
+
+const F = 1 / 12;
+
+export function create(o) {
+  const H = o.palette.map(hex), E = o.earth.map(hex), S = o.stone.map(hex), D = o.dust.map(hex), R = cells(o.radius), k = o.radius / 2.5, rng = new Rng(o.seed);
+  const front = (t) => R * [0.24, 0.6, 0.84, 0.95, 1, 1, 1][Math.min(6, Math.round(t / F))];
+
+  // cracks: jagged walks out from the dent, forked
+  const walk = (g, d, L, w) => {
+    const pts = [[Math.cos(g) * d, Math.sin(g) * d, w]];
+    for (let s = 0, a = g; s < L; ) {
+      const step = rng.range(9, 19) * k, [x, y] = pts[pts.length - 1];
+      a = g + rng.range(-0.75, 0.75);
+      s += step;
+      pts.push([x + Math.cos(a) * step, y + Math.sin(a) * step, w * Math.max(0, 1 - s / L)]);
+    }
+    return pts;
+  };
+  const cracks = Array.from({ length: 9 }, (_, i) => {
+    const g = ((i + rng.range(-0.28, 0.28)) / 9) * TAU + 0.2, main = walk(g, R * 0.1, R * rng.range(0.52, 0.8), 7), paths = [main];
+    for (let j = 2; j < main.length - 2; j += 2) if (rng.chance(0.7)) paths.push(walk(g + rng.sign() * rng.range(0.5, 0.9), 0, R * rng.range(0.1, 0.24), 4).map(([x, y, w]) => [x + main[j][0], y + main[j][1], w]));
+    return paths;
+  });
+  // slabs of ground heaved up along the front
+  const slabs = Array.from({ length: Math.round(34 * k) }, (_, i, n = Math.round(34 * k)) => ({ g: ((i + rng.range(0.1, 0.9)) / n) * TAU, h: rng.range(9, 25), w: rng.range(8, 21), j: rng.range(-0.3, 0.3), q: rng.range(0.93, 1), last: rng.int(3, 4) }));
+  const rocks = Array.from({ length: Math.round(17 * k) }, (_, i) => {
+    const g = i * 2.39996 + rng.range(-0.3, 0.3), up = rng.range(260, 560), sp = (R * rng.range(0.25, 0.85)) / (up / 750); // it lands inside the reach
+    return { at: [Math.cos(g) * 14, Math.sin(g) * 14, 4], v: [Math.cos(g) * sp, Math.sin(g) * sp, up], r: i < 5 ? rng.range(6, 9) : rng.range(2.6, 5), a: rng.range(0, TAU), va: rng.range(-9, 9), s: i };
+  });
+  const grit = Array.from({ length: Math.round(70 * k) }, () => {
+    const g = rng.range(0, TAU), up = rng.range(120, 460), sp = Math.min(520, (R * rng.range(0.2, 0.95)) / (up / 750));
+    return { at: [Math.cos(g) * 10, Math.sin(g) * 10, 2], v: [Math.cos(g) * sp, Math.sin(g) * sp, up], c: rng.int(3, 5), big: rng.chance(0.4), hot: rng.chance(0.3) };
+  });
+  const dust = [
+    ...Array.from({ length: Math.round(20 * k) }, (_, i, n = Math.round(20 * k)) => ({ g: ((i + rng.range(0.2, 0.8)) / n) * TAU, q: rng.range(0.78, 0.92), r: rng.range(8, 14), f0: rng.int(2, 3), n: rng.int(3, 4), up: 4 })),
+    ...Array.from({ length: 9 }, (_, i) => ({ g: (i / 9) * TAU + rng.range(-0.2, 0.2), q: rng.range(0.14, 0.34), r: rng.range(12, 19) * (i < 5 ? 0.62 : 1), f0: 1, n: rng.int(4, 5) - (i < 5), up: 9 })), // lower in front
+    // the column that stands up behind the blow
+    ...Array.from({ length: 7 }, (_, i) => ({ g: -Math.PI / 2 + rng.range(-1.2, 1.2), q: 0.1, r: 17 - i * 1.1 + rng.range(-1, 1), f0: 1 + Math.floor(i / 3), n: 5 - Math.floor(i / 3), up: 14 + i * 9 })),
+  ].sort((p, q) => Math.sin(p.g) * p.q - Math.sin(q.g) * q.q);
+  let t = 0;
+  const frame = () => Math.round(t / F);
+
+  const standing = (p, far) => {
+    const f = frame(), r = front(t);
+    // the crest: wedges of earth leaning outward, tallest while the wave is young, low on the near side
+    if (f >= 1 && f <= 4) inked(p, (q) => {
+      for (const s of slabs) {
+        const c = Math.cos(s.g), n = Math.sin(s.g);
+        if (n < 0 !== far || f > s.last) continue;
+        const h = s.h * [0, 1.15, 1, 0.66, 0.34][f] * (1 - 0.3 * Math.max(0, n)), w = s.w * (0.75 + 0.25 * k), lean = c * h * 0.55;
+        q.stand([c * r * s.q, n * r * s.q, 0]);
+        // a broken slab: a lit face, a dark side, its torn top edge the brightest
+        const x = w * s.j, a = [-w * 0.55, 2], b = [-w * 0.42 + lean * 0.8, -h * (0.62 + s.j)], t0 = [x + lean, -h], d = [w * 0.44 + lean * 0.7, -h * (0.6 - s.j)], e = [w * 0.55, 1], m = [x * 0.6 + w * 0.12, 3];
+        q.poly([a, b, t0, m], E[4]);
+        q.poly([m, t0, d, e], E[2]);
+        if (h > 7) (q.line(...b, ...t0, E[5]), q.line(m[0] - w * 0.2, 0, x + lean * 0.6 - w * 0.12, -h * 0.5, E[3]));
+      }
+    });
+    for (const d of dust) {
+      const age = f - d.f0;
+      if (age < 0 || age >= d.n || Math.sin(d.g) < 0 !== far) continue;
+      const u = age / d.n, out = R * d.q * (d.up > 5 ? 0.6 + 0.8 * u : 0.92 + 0.08 * u);
+      inked(p, (q) => cloud(q.stand([Math.cos(d.g) * out, Math.sin(d.g) * out, d.up * (1 + (d.up > 12 ? 0.7 : 2.6) * u)]), 0, 0, d.r * k * (0.75 + 0.5 * u), D, { seed: d.r * 77, thin: clamp((u - 0.3) * 1.5) }), { ink: E[2] });
+    }
+    if (f < 7) inked(p, (q) => {
+      for (const g of grit) {
+        const s = thrown(g.at, g.v, t + F * 0.5);
+        if (s.at[1] < 0 !== far || (s.down && s.since > F * 1.2)) continue;
+        q.stand(s.at);
+        if (f < 3 && g.hot) splinter(q, 0, 0, heading(s.v), 9 - f * 2, H[4], H[2]);
+        else (q.px(0, 0, E[g.c]), g.big && (q.px(1, 0, E[3]), q.px(0, 1, E[3])));
+      }
+      for (const b of rocks) {
+        const s = thrown(b.at, b.v, t + F * 0.5);
+        if (s.at[1] < 0 !== far || (f === 6 && b.r < 5)) continue;
+        const u = f === 6 ? 0.6 : 1;
+        boulder(q.stand([s.at[0], s.at[1], s.at[2] + b.r * 0.6]), 0, 0, b.r * u, b.a + b.va * Math.min(t, s.down ? t - s.since : t), S, b.s);
+      }
+    });
+  };
+
+  return {
+    update: (dt) => { t += dt; },
+    ground(p) {
+      const f = frame();
+      if (f >= 7) return;
+      const heat = [1, 1, 0.75, 0.45, 0.2, 0, 0][f], shut = [0, 0, 0, 0, 0.15, 0.4, 0.7][f], reach = [0.45, 0.85, 1, 1, 1, 1, 1][f];
+      inked(p, (q) => {
+        // the wave's foot
+        if (f > 0 && f < 6) brokenHoop(q, front(t), [0, 15, 11, 8, 5, 3][f] * k, f < 2 ? [H[4], H[3], H[2], E[4]] : [E[5], E[4], E[3]], { gap: [0, 0, 0.1, 0.32, 0.55, 0.78][f], n: 11, seed: 4 + f, lump: 0.45 });
+      });
+      // cracks open, glow and close from their tips
+      for (const paths of cracks)
+        for (const pts of paths)
+          for (let i = 1; i < pts.length; i++) {
+            const [x0, y0, w0] = pts[i - 1], [x1, y1, w1] = pts[i], d = Math.hypot(x1, y1) / R;
+            if (d > reach * 0.85) break;
+            const w = ((w0 + w1) / 2) * (1 - shut) - shut * 1.6;
+            if (w < 0.7) continue;
+            p.floor([0, 2.4, 0]).line(x0, y0, x1, y1, E[4]); // the lit lip on the near side
+            p.floor().beam(x0, y0, x1, y1, Math.max(2, w), E[0]);
+            if (heat > d * 1.15) p.floor().beam(x0, y0, x1, y1, Math.max(1.6, w * 0.5), heat - d > 0.6 ? H[4] : heat - d > 0.3 ? H[2] : H[0]);
+          }
+      // the dent
+      const rim = (m) => Array.from({ length: 14 }, (_, i) => { const g = (i / 14) * TAU, d = R * m * (0.85 + 0.3 * rand(i, o.seed, 2)); return [Math.cos(g) * d, Math.sin(g) * d]; });
+      if (f < 6) {
+        const m = 0.19 * (1 - shut * 0.5);
+        p.floor([0, 3, 0]).poly(rim(m * 1.12), E[4]);
+        p.floor().poly(rim(m * 1.08), E[1]);
+        p.floor([0, -2, 0]).poly(rim(m * 0.84), E[0]);
+        if (heat > 0.3) p.floor([0, 2, 0]).poly(rim(m * 0.55 * heat), heat > 0.7 ? H[4] : H[1]);
+      }
+      // the blow: long points along the ground, white-hot for one frame
+      if (f < 2) inked(p, (q) => {
+        const pts = (m) => Array.from({ length: 22 }, (_, i) => { const g = (i / 22) * TAU + 0.07, d = R * m * (i % 2 ? 0.2 : 0.42 + 0.3 * rand(i, o.seed)); return [Math.cos(g) * d, Math.sin(g) * d]; });
+        if (f === 0) (q.floor().poly(pts(1.15), H[2]), q.floor().poly(pts(0.85), H[4]));
+        else q.floor().poly(pts(0.62), H[3]);
+      });
+    },
+    back: (p) => standing(p, true),
+    front: (p) => standing(p, false),
+  };
+}
