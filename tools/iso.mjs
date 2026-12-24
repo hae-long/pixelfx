@@ -47,13 +47,15 @@ async function look(id) {
   if (r.spill) console.error(`${id}  ${r.spill} px fell outside iso.size: grow it`);
   // room for the effect wherever its direction puts it, and for the knight
   const box = [64, 98, 64, 26];
+  const run = (dir, t) => viewOf(dir).at(show.run?.(t) ?? 0);
   for (const d of r.dirs) {
-    const [a, b, c] = viewOf(d).at(...at), sx = a, sy = b * 0.5 - c * 0.87;
-    box[0] = Math.max(box[0], r.pivot[0] - sx); box[1] = Math.max(box[1], r.pivot[1] - sy);
-    box[2] = Math.max(box[2], r.w - r.pivot[0] + sx); box[3] = Math.max(box[3], r.h - r.pivot[1] + sy);
+    const [a, b, c] = viewOf(d).at(...at), sy = b * 0.5 - c * 0.87;
+    box[0] = Math.max(box[0], r.pivot[0] - a); box[1] = Math.max(box[1], r.pivot[1] - sy);
+    box[2] = Math.max(box[2], r.w - r.pivot[0] + a); box[3] = Math.max(box[3], r.h - r.pivot[1] + sy);
   }
   const [l, u, rt, dn] = box.map((v) => Math.ceil(v) + 12), w = l + rt, h = u + dn, foot = [l, u];
-  const shot = (dir, i) => onScene(r, dir, i, { w, h, foot, at: viewOf(dir).at(...at), body: !flags["no-body"], grid: !flags["no-grid"], pose: show.pose?.(i / r.fps) });
+  const hero = (t) => ({ hero: show.hero, ...show.pose?.(t) });
+  const shot = (dir, i, of = r) => onScene(of, dir, i, { w, h, foot, at: viewOf(dir).at(...at), run: run(dir, i / r.fps), body: !flags["no-body"], grid: !flags["no-grid"], pose: hero(i / r.fps), target: show.target });
   const zoom = +(flags.zoom ?? (w > 300 ? 1 : 2));
   const dir = join(flags.out ?? join(ROOT, ".look"), id.replace(/(^|\/)_/, "$1")), base = flags.name ?? "compare", made = [];
   const side = existsSync(join(FX_DIR, id + ".js")) ? await loadEffect(id) : null, s = side && renderFrames(side, { fps: r.fps });
@@ -71,17 +73,23 @@ async function look(id) {
     const all = r.dirs.map((d) => ({ w, h, data: shot(d, best).data, text: d }));
     made.push(save(join(dir, `${base}_dirs.png`), board(all, 4, 1).png()));
   }
+  // the choices an effect leaves open, next to each other
+  if (show.variants) {
+    const all = Object.entries(show.variants).map(([text, options]) => ({ w, h, data: shot(first, best, renderIso(fx, { layers: true, options })).data, text }));
+    made.push(save(join(dir, `${base}_options.png`), board(all, Math.min(4, all.length), 3).png()));
+  }
   // both views playing side by side; every direction when there are several. The shorter one starts over while the longer plays on
   const moving = r.dirs.length > 1 ? r.dirs : [first], cols = moving.length > 1 ? 4 : 1, rest = r.loop ? 0 : 5, turn = r.n + rest;
   const total = s ? Math.max(turn, Math.ceil((s.n + (side.meta.loop ? 0 : rest)) / turn) * turn) : turn, blank = canvas(w, h);
+  const played = [];
   const frames = Array.from({ length: total }, (_, i) => {
-    const j = i % turn, quarter = board(moving.map((d) => ({ w, h, data: j < r.n ? shot(d, j).data : still(d), text: d === "omni" ? "quarter" : d })), cols, zoom);
+    const j = i % turn, quarter = (played[j] ??= board(moving.map((d) => ({ w, h, data: j < r.n ? shot(d, j).data : still(d), text: d === "omni" ? "quarter" : d })), cols, zoom));
     return s ? stack([board([{ w: s.w, h: s.h, data: s.frames[side.meta.loop ? i % s.n : Math.min(i, s.n - 1)].color, text: "side" }], 1, zoom), quarter], cols === 1) : quarter;
   });
-  function still(d) { return onScene({ ...r, frames: {} }, d, 0, { w, h, foot, body: !flags["no-body"], grid: !flags["no-grid"], pose: show.pose?.(r.n / r.fps) }).data ?? blank.data; }
+  function still(d) { return onScene({ ...r, frames: {} }, d, 0, { w, h, foot, body: !flags["no-body"], grid: !flags["no-grid"], run: run(d, r.n / r.fps), at: viewOf(d).at(...at), target: show.target, pose: hero(r.n / r.fps) }).data ?? blank.data; }
   const gif = join(dir, `${base}.gif`);
   if (writeVideo(gif, { w: frames[0].w, h: frames[0].h, fps: r.fps, frames: frames.map((f) => ({ color: f.data })) }, 1)) made.push(gif);
-  console.log(`${id}  ${r.w}x${r.h}, pivot ${r.pivot}, radius ${r.radius.toFixed(2)}, ${r.dirs.length} x ${r.n} frames, ${r.layers.join(" ")}\n  ${made.join("\n  ")}`);
+  console.log(`${id}  ${r.w}x${r.h}, pivot ${r.pivot}, radius ${r.radius.toFixed(2)}, lift ${r.lift}, ${r.loop ? "loop" : "once"}, ${r.dirs.length} x ${r.n} frames, ${r.layers.join(" ")}\n  ${made.join("\n  ")}`);
 }
 /** Pictures under each other, or beside each other. */
 function stack(imgs, beside = false) {

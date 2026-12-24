@@ -28,6 +28,7 @@ export const iso = {
   ...stage(60),              // size와 origin: 그리는 판과 피벗. 바닥 위로 60px을 비웁니다
   dirs: 1,                   // 1, 8, 16
   radius: (o) => o.radius,   // 판정 범위(칸). 게임의 radius_cells가 됩니다
+  lift: 0,                   // 피벗에서 효과의 중심까지의 높이. 게임의 lift_px가 됩니다
   show: { t: 0.25 },         // look이 3배로 보여 줄 순간
 };
 
@@ -53,16 +54,18 @@ export function create(o, view) {
 
 ## 게임의 그림체
 
-첫 묶음 7종이 본보기입니다. 근거는 `AGENTS.md`의 표에 있는 `feel.md`와 `ASSET_PIPELINE.md`입니다.
+`src/iso/`의 효과들이 본보기입니다. 근거는 `AGENTS.md`의 표에 있는 `feel.md`와 `ASSET_PIPELINE.md`입니다.
 
 - **색:** 모든 픽셀은 불투명하고 게임 팔레트의 색입니다. 빛 번짐, 디더, 반투명을 쓰지 않습니다. 색 묶음은 `src/iso/_lib.js`에서 고르고, 원본의 색이 팔레트에 없으면 짝이 되는 스킬의 색을 씁니다.
 - **사라짐:** 옅어지지 않고 조각나며 작아집니다.
 - **빛과 무게:** 빛은 왼쪽 위에서 옵니다. 오른쪽과 아래에 어두운 선을 두르고(`inked`), 바닥의 고리는 가까운 쪽이 두껍습니다(`brokenHoop`).
 - **시간:** 초당 12프레임의 칸에 맞춥니다. 원본의 길이를 그대로 쓰지 않고 짝이 되는 스킬의 길이로 줄입니다.
 - **반경:** 짝이 되는 Wildgrave 스킬의 문서에서 가져와 `options.radius`의 기본값으로 둡니다. 짝이 없으면 2.5칸입니다. 바닥 그림은 정확히 그 반경까지 닿습니다.
+- **반복:** 상태나 예고처럼 끝나는 때를 게임이 정하는 것은 `loop: true`, 한 번의 동작은 `false`입니다. 원본의 값을 물려받으므로 짝에 맞는지 확인합니다.
+- **높이:** 머리나 가슴에 뜨는 효과는 피벗을 발밑에 두고 `iso.lift`에 높이를 적습니다. 게임이 몸 크기가 다른 대상에게 옮겨 그릴 때 씁니다.
 - **옵션:** 크기, 반경, 색은 `meta.options`에 두어 `--opts '{"radius":2.5}'`로 바꿀 수 있게 합니다.
 
-`_lib.js`에는 이 밖에 `thrown`(던진 물체의 위치), `splinter`(날아가는 조각), `cloud`(먼지와 연기), `boulder`(돌), `gem`(결정)이 있습니다. 새 효과를 그리기 전에 먼저 봅니다.
+`_lib.js`에는 이 밖에 `thrown`(던진 물체의 위치), `splinter`(날아가는 조각), `cloud`(깔리는 먼지), `billow`(뭉게뭉게 오르는 연기), `boulder`(돌), `gem`(결정), `tongue`(불꽃 한 줄기), `plus`(십자 표시), `burst`(뾰족한 섬광의 꼭짓점), `solid`(세계 좌표로 채우는 면)가 있습니다. 새 효과를 그리기 전에 먼저 봅니다.
 
 ## 층
 
@@ -121,9 +124,10 @@ node tools/iso.mjs look <id> --t 0.4    3배 확대와 모든 방향 그림의 �
 | `compare.png` | 옆 화면 원본의 여러 순간과 쿼터뷰의 모든 프레임 |
 | `compare_x3.png` | 한 순간의 3배 확대. 방향이 여럿이면 네 방향 |
 | `compare_dirs.png` | 한 순간의 모든 방향 (방향이 여럿일 때) |
+| `compare_options.png` | `iso.show.variants`에 적은 후보들의 3배 확대 |
 | `compare.gif` | 옆 화면 원본과 쿼터뷰. 짧은 쪽을 되풀이합니다 |
 
-Wildgrave 시험 장면의 바닥과 기사 위에 얹습니다. 투사체는 `--at 앞,오른쪽,높이`로 몸에서 떨어뜨려 봅니다. 효과마다 `iso.show`에 볼 순간 `t`, 놓을 자리 `at`, 기사의 자세 `pose(t)`를 적어 두면 늘 같은 모습으로 봅니다. 바닥도 방향도 없는 옆 화면 효과는 `--as stand|aim|along`으로 그대로 얹어 볼 수 있습니다. 쓰기로 하면 `src/iso/`에 `fromSide(원본, "stand")`로 등록합니다.
+Wildgrave 시험 장면의 바닥과 기사 위에 얹습니다. 투사체는 `--at 앞,오른쪽,높이`로 몸에서 떨어뜨려 봅니다. 효과마다 `iso.show`에 볼 순간 `t`, 놓을 자리 `at`, 기사의 자세 `pose(t)`를 적어 두면 늘 같은 모습으로 봅니다. 다른 영웅은 `hero`, 맞는 쪽에 세울 대역은 `target`, 몸과 함께 움직이는 효과의 이동 거리(px)는 `run(t)`, 고를 색이나 크기는 `variants: { 이름: 옵션 }`입니다. 바닥도 방향도 없는 옆 화면 효과는 `--as stand|aim|along`으로 그대로 얹어 볼 수 있습니다. 쓰기로 하면 `src/iso/`에 `fromSide(원본, "stand")`로 등록합니다.
 
 ## 내보내기
 
@@ -135,7 +139,7 @@ node tools/render.mjs <id> --view iso --layers --sheet
 
 - 시트는 방향마다 새 줄에서 시작하고 프레임은 왼쪽에서 오른쪽으로 놓습니다. 폭이 변환 도구의 한도를 넘으면 한 방향이 여러 줄이 됩니다(`lines_per_row`).
 - 기본은 게임과 같은 초당 12프레임입니다.
-- JSON의 `frames`와 `meta.pixelfx`는 원본 pixelfx 시트와 같은 꼴입니다. `meta.wildgrave`는 게임 시트의 필드 이름(`frame_w`, `rows`, `durations_ms`, `pivot`, `loop`, `radius_cells`, `perspective_y`, `layer`)에 `row_angles_deg`, `layers`, `lines_per_row`를 더한 것입니다.
+- JSON의 `frames`와 `meta.pixelfx`는 원본 pixelfx 시트와 같은 꼴입니다. `meta.wildgrave`는 게임 시트의 필드 이름(`frame_w`, `rows`, `durations_ms`, `pivot`, `loop`, `radius_cells`, `perspective_y`, `layer`)에 `row_angles_deg`, `layers`, `lines_per_row`, `lift_px`를 더한 것입니다.
 - 층이 나뉜 시트를 `fx_sheet.py`로 바꿀 때는 `--keep-empty`를 붙입니다. 없으면 층마다 빈 프레임이 따로 잘려 시간이 어긋납니다.
 
 ## 검증

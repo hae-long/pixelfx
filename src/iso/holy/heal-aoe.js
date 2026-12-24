@@ -3,23 +3,12 @@
 
 import { cells, hex, Rng, clamp, ease, rand, TAU } from "../../core/index.js";
 import { meta as side } from "../../fx/holy/heal-aoe.js";
-import { HOLY, INK, brokenHoop, inked, isNear, nearness, splinter, stage } from "../_lib.js";
+import { HOLY, INK, brokenHoop, inked, isNear, nearness, plus, splinter, stage } from "../_lib.js";
 
 export const meta = { ...side, duration: 7 / 12, fps: 12, options: { palette: HOLY, radius: 3, seed: 6 } };
 export const iso = { ...stage(170), dirs: 1, radius: (o) => o.radius };
 
 const F = 1 / 12, ROLL = 0.3; // the ring runs out in this time
-
-/** A plus sign of light, arms L px long and 3 px wide (1 px when thin), lit from the upper left. */
-function plus(p, x, y, L, thick, C) {
-  const w = thick ? 1 : 0, X = Math.round(x), Y = Math.round(y);
-  for (let j = -L; j <= L; j++)
-    for (let i = -L; i <= L; i++) {
-      if (Math.min(Math.abs(i), Math.abs(j)) > w) continue;
-      const rim = thick && (Math.abs(i) === 1 || Math.abs(j) === 1) && i !== 0 && j !== 0;
-      p.px(X + i, Y + j, !thick ? C[3] : i === 0 && j === 0 ? C[4] : rim ? (i < 0 || j < 0 ? C[2] : C[1]) : Math.abs(i) + Math.abs(j) === L ? C[2] : C[3]);
-    }
-}
 
 export function create(o) {
   const C = o.palette.map(hex), R = cells(o.radius), rng = new Rng(o.seed);

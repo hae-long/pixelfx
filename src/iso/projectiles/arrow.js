@@ -12,7 +12,7 @@ export const meta = {
   ...side, duration: N * F, fps: 12,
   options: { feather: ["#4a1420", "#7d1e2b", "#b83035", "#e65745"], wood: ["#422624", "#9c6034", "#c28246"], steel: ["#505e78", "#8e9aab", "#dce0d8"], wind: ["#6c7c92", "#b8c1c7", "#dce0d8"], shadow: "#181d30", height: 44, seed: 3 },
 };
-export const iso = { size: [260, 240], origin: [130, 150], dirs: 16, radius: 0, show: { at: [140, 0, 0], t: 0 } };
+export const iso = { size: [260, 240], origin: [130, 150], dirs: 16, radius: 0, lift: (o) => o.height, show: { at: [140, 0, 0], t: 0 } };
 
 export function create(o, view) {
   const FE = o.feather.map(hex), W = o.wood.map(hex), ST = o.steel.map(hex), A = o.wind.map(hex), q = view.squash;

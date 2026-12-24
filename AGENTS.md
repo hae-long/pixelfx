@@ -12,12 +12,15 @@
 
 - **도트:** 선과 점은 화면 1px입니다. 작은 그림을 확대하지 않고 Wildgrave 크기로 그립니다. 위치, 반경, 입자 수 같은 형상 값을 키웁니다. 게임에 쓸 효과만 이렇게 고칩니다.
 - **방향:** 베기처럼 몸에 붙는 효과는 8방향, 투사체는 16방향을 모두 따로 뽑습니다. 좌우로 뒤집지 않습니다. 영웅의 검은 늘 오른손이라 뒤집으면 휘두르는 쪽이 몸과 어긋납니다.
+- **첫 묶음의 짝, 반경, 색:** `src/iso/`의 기본값대로 확정했습니다. 치유는 금색과 십자 표시, 마법진은 주황입니다.
+- **반복:** 상태 효과와 예고는 `loop`, 나머지는 한 번입니다. `rune-circle`은 별이 떨어질 때까지 게임이 되풀이하는 예고입니다.
+- **짝이 없는 효과:** 쓸 곳이 없거나 애매하면 만들지 않고 이유만 보고합니다.
 - **순서:** Wildgrave의 시트 변환 도구가 방향 행을 지원하기 전까지는 방향 없는 효과부터 게임에 넘깁니다.
 
 ## 하지 않을 것
 
 - 원본의 옆 화면 동작을 바꾸지 않습니다. 쿼터뷰는 `view: "iso"`, `--view iso` 옵션과 새 파일로 추가하고, upstream 파일은 연결 지점만 작게 고칩니다.
-- Wildgrave 저장소(`D:\workspace\wildgrave`)를 수정하지 않습니다. 다른 에이전트가 작업하는 곳입니다. 읽기만 하고, 그쪽 Python 도구는 `python -B`로 돌려 결과를 이 저장소의 `.look/`에 씁니다. 고칠 문장이나 기능은 변경 전후 표로 보고합니다.
+- Wildgrave 저장소(`D:\workspace\wildgrave`)를 수정하지 않습니다. 다른 에이전트가 작업하는 곳입니다. 읽기만 하고, 그쪽 Python 도구는 `python -B`로 돌려 결과를 이 저장소의 `.look/`에 씁니다. 고칠 문장이나 기능은 `.handoff/wildgrave.md` 한 곳에 계속 모으고 변경 전후 표로 보고합니다. 전달은 사용자가 합니다. 비공개 저장소의 내용이라 이 파일은 git에 올리지 않습니다.
 - patch-gg/pixelfx에 push, PR, 이슈를 만들지 않습니다.
 - 배포, Patch 게시, GitHub Actions를 쓰지 않습니다.
 - 유료 API, 승인 없는 새 의존성, git worktree를 쓰지 않습니다.
@@ -66,8 +69,9 @@
 
 작업마다 이 절을 고칩니다.
 
-- 끝남: 1단계 지침, 2단계 투영 기능과 내보내기, 첫 묶음 7종(`holy/heal-aoe`, `ice/frost-nova`, `arcane/rune-circle`, `impacts/ground-slam`, `status/burning`, `melee/sword-slash`, `projectiles/arrow`).
-- 기다림: 첫 묶음에 대한 사용자의 확인. 효과와 스킬의 짝, 반경, 색은 `[제안]`입니다. 확인을 받기 전에는 다음 묶음을 시작하지 않습니다.
-- 기다림: 시트 형식의 요구 사항과 문서 변경 표는 사용자가 Wildgrave 담당 에이전트에게 전달합니다. 그 전까지는 게임 쪽 변환 없이 이 저장소의 시트와 비교 이미지로만 검증합니다.
-- 다음: 둘째 묶음. 목록은 정해지지 않았습니다.
-- `[보류]` `status/rage`의 빨강은 `feel.md`의 버프 색 규칙과 충돌합니다. 상태 효과 차례에 사용자에게 다시 묻습니다.
+- 끝남: 1단계 지침, 2단계 투영 기능과 내보내기, 첫 묶음 7종(사용자 확인을 받음).
+- 기다림: 둘째 묶음에 대한 사용자의 확인. Wildgrave `.asset-work/fx/`의 남은 16종 가운데 11종(`fire/brazier`, `spawn/poof`, `explosions/dirt-explosion`, `explosions/small-explosion`, `impacts/hit-spark`, `impacts/crit-hit`, `impacts/shield-block`, `holy/heal`, `status/stunned`, `status/rage`, `moves/dash-strike`)과 예고의 끝 `arcane/rune-circle-end`를 그렸습니다. 짝, 반경, 반복은 `[제안]`입니다. 확인을 받기 전에는 다음 묶음을 시작하지 않습니다.
+- 만들지 않음: `weather/fireflies`, `melee/thrust`, `projectiles/cannonball`, `nature/root-snare`, `status/slowed`. 게임에 짝이 없거나 쓸 곳이 애매합니다. `thrust`는 암살자의 공격 그림이 정해지면 다시 봅니다.
+- `[보류]` `status/rage`의 색. `berserker.md`의 "붉은 김"이 `feel.md`의 버프 색 규칙과 충돌합니다. 사용자가 정할 때까지 기본값은 회색 김이고, 후보는 `COLORS`에 있습니다.
+- 기다림: `.handoff/wildgrave.md`의 전달. 그 전까지는 게임 쪽 변환 없이 이 저장소의 시트와 비교 이미지로만 검증합니다.
+- 나중: Wildgrave 영웅의 공격 동작이 확정되면 `melee/sword-slash`의 8방향을 그 그림에 다시 맞춥니다. 특히 `up`은 지금 궤적을 일찍 끝내 두었습니다. `hit-spark`와 `crit-hit`를 보여 주는 자세(`SWING`)도 같이 봅니다.

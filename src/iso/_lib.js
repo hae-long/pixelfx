@@ -3,6 +3,7 @@
 // upper left, the near side is the heavier one. Files starting with _ are helpers, not effects.
 
 import { hex, clamp, cells, rand, project, createFrame, clearFrame, isoPainterFor, TAU } from "../core/index.js";
+import { tnoise } from "../fx/status/_lib.js";
 
 // Ramps, dark to bright, picked from the game's common palette (docs/production/ASSET_PIPELINE.md there names its source).
 // `node tools/iso.mjs verify` checks every pixel of every effect against that palette.
@@ -14,6 +15,7 @@ export const STEEL = ["#254b85", "#6c7c92", "#8e9aab", "#b8c1c7", "#dce0d8"];
 export const EARTH = ["#26181f", "#422624", "#5e3726", "#7c492b", "#9c6034", "#c28246"];
 export const DUST = ["#5e3726", "#7a4e3e", "#b0775a"];
 export const STONE = ["#26181f", "#4a474c", "#736e70", "#a19b97"];
+export const SMOKE = ["#181d30", "#262d42", "#4a474c"]; // black: powder smoke, shadow
 
 /** size and origin for an effect that reaches o.radius cells: `above` px of room over the ground, a margin all round. */
 export const stage = (above, margin = 24) => {
@@ -49,19 +51,22 @@ export function thrown(at, v, t, g = 1500) {
   const land = (v[2] + Math.sqrt(v[2] * v[2] + 2 * g * at[2])) / g, u = Math.min(t, land);
   return { at: [at[0] + v[0] * u, at[1] + v[1] * u, Math.max(0, at[2] + v[2] * u - (g * u * u) / 2)], v: [v[0], v[1], v[2] - g * u], down: t >= land, since: t - land };
 }
+/** Fill a shape given by world points [a, b, h]. For what lies in no single plane, or in one seen edge-on. */
+export const solid = (p, points, c) => p.stand().poly(points.map((at) => project(...at)), c);
 /** The way a world velocity points on the screen, in radians. */
 export const heading = (v) => { const [x, y] = project(...v); return Math.atan2(y, x); };
 
 /**
  * A ring on the ground, r out to its edge, made of n pieces that thin out to points. w: thickness on the ground at the
  * sides (the near side is drawn thicker); gap 0..1 opens the pieces up; cols: outer edge, body, inner edge; seed varies them.
+ * at: its centre, to lift it off the ground; half: "far" or "near" draws only that side of the body.
  */
-export function brokenHoop(p, r, w, cols, { gap = 0, n = 9, seed = 0, lump = 0.25 } = {}) {
+export function brokenHoop(p, r, w, cols, { gap = 0, n = 9, seed = 0, lump = 0.25, at, half } = {}) {
   if (r < 2 || w <= 0 || gap >= 1) return;
   const C = cols.map(hex), W = w * 3;
-  p.floor().shade(-r - 1, -r - 1, r + 1, r + 1, (x, y) => {
+  p.floor(at).shade(-r - 1, -r - 1, r + 1, r + 1, (x, y) => {
     const d = Math.hypot(x, y);
-    if (d > r || d < r - W) return;
+    if (d > r || d < r - W || (half && (y < 0 ? "far" : "near") !== half)) return;
     const g = Math.atan2(y, x), f = ((g / TAU + 1 + rand(seed, 3)) % 1) * n, i = Math.floor(f), u = Math.abs(f - i - 0.5) * 2;
     const open = clamp(gap * (0.7 + 0.6 * rand(i, seed, 1))), reach = 1 - open;
     if (u > reach + (gap > 0 ? 0 : 1)) return;
@@ -96,6 +101,19 @@ export function cloud(p, x, y, r, cols, { seed = 0, thin = 0, wide = 1 } = {}) {
   for (const [a, b, q] of lumps) if (q > 2.4) p.ellipse(a - q * 0.24, b - q * 0.34, q * 0.46, q * 0.24, C[2]);
 }
 
+/** A ball of smoke, about 2r wide and high: the same lumps piled up round (x, y). For what billows instead of lying. */
+export function billow(p, x, y, r, cols, { seed = 0, thin = 0 } = {}) {
+  if (r < 1.2) return;
+  const lumps = Array.from({ length: 7 }, (_, i) => {
+    const g = (i / 6) * TAU + rand(seed, 5) * TAU, d = i === 6 ? 0 : r * (0.5 + 0.16 * rand(i, seed, 1));
+    return [x + Math.cos(g) * d * 1.12, y + Math.sin(g) * d * 0.8, r * (i === 6 ? 0.68 : 0.36 + 0.24 * rand(i, seed, 3)) * (1 - thin * (0.35 + 0.95 * rand(i, seed, 4)))];
+  }).sort((a, b) => b[1] - a[1]); // the low ones first, so each lies in the shade of the next
+  const C = cols.map(hex);
+  for (const [a, b, q] of lumps) if (q > 0.7) p.ellipse(a, b, q, q * 0.88, C[0]);
+  for (const [a, b, q] of lumps) if (q > 1.4) p.ellipse(a - q * 0.08, b - q * 0.12, q * 0.88, q * 0.74, C[1]);
+  for (const [a, b, q] of lumps) if (q > 2.6 && b < y - r * 0.05) p.ellipse(a - q * 0.3, b - q * 0.4, q * 0.46, q * 0.2, C[2]);
+}
+
 /** A tumbling stone of radius r at angle a: flat facets, lit on the upper left. cols: dark, shade, body, light. */
 export function boulder(p, x, y, r, a, cols, seed = 0) {
   const C = cols.map(hex), n = 6, at = (i) => { const g = a + (i / n) * TAU, k = r * (0.78 + 0.4 * rand(i % n, seed, 4)); return [x + Math.cos(g) * k, y + Math.sin(g) * k]; };
@@ -120,3 +138,40 @@ export function gem(p, h, w, lean, cols) {
   p.poly([ridge, tip, R], C[2]);
   if (w > 7) p.line(m0[0], m0[1] - h * 0.2, ridge[0], ridge[1], C[4]);
 }
+
+/** A plus sign of light, arms L px long and 3 px wide (1 px when thin), lit from the upper left. */
+export function plus(p, x, y, L, thick, C) {
+  const w = thick ? 1 : 0, X = Math.round(x), Y = Math.round(y);
+  for (let j = -L; j <= L; j++)
+    for (let i = -L; i <= L; i++) {
+      if (Math.min(Math.abs(i), Math.abs(j)) > w) continue;
+      const rim = thick && (Math.abs(i) === 1 || Math.abs(j) === 1) && i !== 0 && j !== 0;
+      p.px(X + i, Y + j, !thick ? C[3] : i === 0 && j === 0 ? C[4] : rim ? (i < 0 || j < 0 ? C[2] : C[1]) : Math.abs(i) + Math.abs(j) === L ? C[2] : C[3]);
+    }
+}
+
+/**
+ * One flame of a loop D seconds long, its foot at local (0, 0): rows of pixels in nested layers, the tip pulled to a point
+ * and swaying. s: { tall, w (half its width), lean, n (its own number) }; C: five colours; k: how big the scene is drawn.
+ * Returns the height and the sway of its tip.
+ */
+export function tongue(p, t, D, s, C, k = 1) {
+  const swell = 1 + 0.22 * Math.max(0, Math.cos((t / D) * TAU + s.n)), h = s.tall * swell * (0.9 + 0.22 * tnoise(t, D, 6, s.n)), sway = s.lean + tnoise(t, D, 5, s.n + 3) * 3.4 * k;
+  for (const [lw, lh, c, lift] of [[1, 1, C[0], 0], [0.84, 0.84, C[1], 0], [0.62, 0.66, C[2], 1], [0.4, 0.44, C[3], 2], [0.2, 0.24, C[4], 2]]) {
+    const top = h * lh;
+    for (let r = lift; r <= top; r++) {
+      const u = r / Math.max(1, top), belly = Math.min(1, 0.7 + r / (s.w * 2)), half = s.w * lw * belly * Math.pow(1 - u, 1.05) + tnoise(t, D, 9, s.n + 7, r * 0.3) * 0.7 * (1 - u);
+      if (half < 0.35) continue;
+      const x = sway * u * u * lh + tnoise(t, D, 6, s.n + 5, r * 0.14) * u * 2.2 * k;
+      for (let q = Math.round(x - half); q <= Math.round(x + half); q++) p.px(q, -r, c);
+    }
+  }
+  return [h, sway];
+}
+
+/**
+ * The points of a jagged burst round (0, 0): n spikes, reach(i, angle) how long each is, waist 0..1 how deep the gaps cut.
+ * For poly() in any plane.
+ */
+export const burst = (n, reach, waist = 0.3, turn = 0) =>
+  Array.from({ length: n * 2 }, (_, i) => { const g = (i / (n * 2)) * TAU + turn, r = i % 2 ? waist * Math.min(reach((i - 1) / 2, g), reach(((i + 1) / 2) % n, g)) : reach(i / 2, g); return [Math.cos(g) * r, Math.sin(g) * r]; });

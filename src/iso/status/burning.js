@@ -4,8 +4,7 @@
 
 import { hex, Rng, TAU } from "../../core/index.js";
 import { meta as side } from "../../fx/status/burning.js";
-import { tnoise } from "../../fx/status/_lib.js";
-import { FIRE, cloud, inked } from "../_lib.js";
+import { FIRE, cloud, inked, tongue } from "../_lib.js";
 
 const N = 8, F = 1 / 12, D = N * F;
 
@@ -28,19 +27,8 @@ export function create(o) {
   let t = 0;
   const frame = () => Math.round(t / F) % N;
 
-  // one flame: rows of pixels in four nested layers, its tip pulled to a point and swaying
   const flame = (p, s) => {
-    const swell = 1 + 0.22 * Math.max(0, Math.cos((t / D) * TAU + s.n)), h = s.tall * swell * (0.9 + 0.22 * tnoise(t, D, 6, s.n)), sway = s.lean + tnoise(t, D, 5, s.n + 3) * 3.4 * k;
-    p.stand([s.a, s.b, s.h]);
-    for (const [lw, lh, c, lift] of [[1, 1, C[0], 0], [0.84, 0.84, C[1], 0], [0.62, 0.66, C[2], 1], [0.4, 0.44, C[3], 2], [0.2, 0.24, C[4], 2]]) {
-      const top = h * lh;
-      for (let r = lift; r <= top; r++) {
-        const u = r / Math.max(1, top), belly = Math.min(1, 0.7 + r / (s.w * 2)), half = s.w * lw * belly * Math.pow(1 - u, 1.05) + tnoise(t, D, 9, s.n + 7, r * 0.3) * 0.7 * (1 - u);
-        if (half < 0.35) continue;
-        const x = sway * u * u * lh + tnoise(t, D, 6, s.n + 5, r * 0.14) * u * 2.2 * k;
-        for (let q = Math.round(x - half); q <= Math.round(x + half); q++) p.px(q, -r, c);
-      }
-    }
+    const [h, sway] = tongue(p.stand([s.a, s.b, s.h]), t, D, s, C, k);
     // a scrap torn off the tip now and then
     const f = (frame() + s.n) % N;
     if (s.tall > 14 * k && f < 3) for (let j = 0; j < 4 - f; j++) p.px(Math.round(sway) - (j > 1 ? 1 : 0), Math.round(-h - 3 - f * 3 - (j % 2)), j ? C[1] : C[2]);

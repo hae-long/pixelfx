@@ -3,7 +3,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { createFrame, clearFrame, createFx, composite, resolveOptions, fromSide, viewOf, dirNames, cells, TILE, LAYERS } from "../../src/core/index.js";
+import { createFrame, clearFrame, createFx, composite, resolveOptions, fromSide, viewOf, dirNames, cells, project, TILE, LAYERS } from "../../src/core/index.js";
 import { ROOT, FX_DIR, allIds, loadEffect, resolveIds, edgeFade, canvas, save, writeVideo } from "./fxlib.mjs";
 
 export const ISO_DIR = join(ROOT, "src", "iso");
@@ -89,7 +89,8 @@ export function renderIso(fx, opts = {}) {
     for (const dir of dirs) frames[l][dir] = raw[l][dir].slice(0, count).map((f) => crop(f, W, x0, y0, w, h));
   }
   const radius = typeof iso.radius === "function" ? iso.radius(options) : iso.radius ?? Math.max(OX - x0, x1 - OX) / cells(1);
-  return { w, h, pivot: [OX - x0, OY - y0], fps: 1 / dt, n: count, loop: !!meta.loop, dirs, layers, radius, spill, frames };
+  const lift = Math.round(-project(0, 0, typeof iso.lift === "function" ? iso.lift(options) : iso.lift ?? 0)[1]);
+  return { w, h, pivot: [OX - x0, OY - y0], fps: 1 / dt, n: count, loop: !!meta.loop, dirs, layers, radius, lift, spill, frames };
 }
 function cut(src, stride, x, y, w, h) {
   const out = new Uint32Array(w * h);
@@ -127,7 +128,7 @@ export function isoSheet(fx, r, layer) {
         name, frame_w: w, frame_h: h, frames: n, columns: cols, lines_per_row: lines, rows: dirs,
         row_angles_deg: dirs.map((d) => (d === "omni" ? null : round((viewOf(d).screen * 180) / Math.PI))),
         durations_ms: Array(n).fill(ms), fps: round(r.fps), pivot: { x: r.pivot[0], y: r.pivot[1] }, loop: r.loop,
-        radius_cells: round(r.radius), perspective_y: TILE[1] / TILE[0], layer, layers: r.layers,
+        radius_cells: round(r.radius), lift_px: r.lift, perspective_y: TILE[1] / TILE[0], layer, layers: r.layers,
       },
     },
   };
