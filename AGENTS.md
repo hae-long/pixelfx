@@ -1,0 +1,71 @@
+# 프로젝트 공통 에이전트 지침
+
+## 이 fork의 목적
+
+이 저장소는 [patch-gg/pixelfx](https://github.com/patch-gg/pixelfx)(MIT)의 fork입니다. 목적은 하나입니다. **사용자의 게임 Wildgrave의 쿼터뷰 화면에 바로 쓸 수 있는 픽셀 효과를 만드는 것**입니다.
+
+원본 효과는 옆에서 보는 화면 기준입니다(바닥은 가로선, 방향은 오른쪽 하나). 그대로 쓰면 바닥, 방향, 앞뒤가 게임과 어긋납니다. 그래서 이 저장소에서 효과를 만들거나 고쳐 달라는 요청은, 시점이 적혀 있지 않아도 **쿼터뷰로 이해합니다.**
+
+사용자에게는 공손하고 간결한 한국어로 핵심부터 보고합니다. 코드 식별자는 영어로 씁니다.
+
+## 확정한 것 (사용자 결정, 2026-12-25)
+
+- **도트:** 선과 점은 화면 1px입니다. 작은 그림을 확대하지 않고 Wildgrave 크기로 그립니다. 위치, 반경, 입자 수 같은 형상 값을 키웁니다. 게임에 쓸 효과만 이렇게 고칩니다.
+- **방향:** 베기처럼 몸에 붙는 효과는 8방향, 투사체는 16방향을 모두 따로 뽑습니다. 좌우로 뒤집지 않습니다. 영웅의 검은 늘 오른손이라 뒤집으면 휘두르는 쪽이 몸과 어긋납니다.
+- **순서:** Wildgrave의 시트 변환 도구가 방향 행을 지원하기 전까지는 방향 없는 효과부터 게임에 넘깁니다.
+
+## 하지 않을 것
+
+- 원본의 옆 화면 동작을 바꾸지 않습니다. 쿼터뷰는 `view: "iso"`, `--view iso` 옵션과 새 파일로 추가하고, upstream 파일은 연결 지점만 작게 고칩니다.
+- Wildgrave 저장소(`D:\workspace\wildgrave`)를 수정하지 않습니다. 다른 에이전트가 작업하는 곳입니다. 읽기만 하고, 그쪽 Python 도구는 `python -B`로 돌려 결과를 이 저장소의 `.look/`에 씁니다. 고칠 문장이나 기능은 변경 전후 표로 보고합니다.
+- patch-gg/pixelfx에 push, PR, 이슈를 만들지 않습니다.
+- 배포, Patch 게시, GitHub Actions를 쓰지 않습니다.
+- 유료 API, 승인 없는 새 의존성, git worktree를 쓰지 않습니다.
+- `LICENSE`, `NOTICE.md`와 파일 안의 저작권 표기를 지우지 않습니다.
+
+## 기준 문서
+
+게임 쪽 숫자와 규칙은 Wildgrave 문서가 기준입니다. 여기에 베껴 두지 않고 필요할 때 읽습니다. 경로는 `D:\workspace\wildgrave\` 아래입니다.
+
+| 알고 싶은 것 | 읽을 곳 |
+|---|---|
+| 화풍, 팔레트, 바닥 칸, 효과 시트 규격 | `docs/production/ASSET_PIPELINE.md` |
+| 투영을 이렇게 정한 까닭 | `docs/adr/0005-quarter-view-projection.md` |
+| 투영 계산과 방향 이름의 차례 | `tools/quarter_view/quarter_view_math.gd` |
+| 기사를 찍는 카메라와 무기 각도 | `tools/quarter_view/hero_body.py`, `tools/quarter_view/build_knight.py` |
+| 층의 순서, 오라, 효과의 색과 길이, 금지 소재 | `docs/design/feel.md` |
+| 화면에서 앞뒤와 범위 표시 | `docs/design/ui.md`의 쿼터뷰 절 |
+| 상태 효과 | `docs/design/rules/combat.md` |
+| 정한 것의 목록 | `docs/design/decisions.md` |
+| 시트 변환 | `.claude/skills/wildgrave-fx-sheet/SKILL.md`, `tools/fx_sheet.py` |
+| 게임이 읽는 시트의 필드 | `view/fx_sheet.gd`, `assets/art/fx/*.json` |
+| 게임이 직접 그리는 효과 | `tools/build_fx_art.py` |
+| 외부 스킬과 pixelfx의 쓰임 | `docs/production/AGENT_TOOLING.md` |
+| 시험 장면과 확정된 기사 | `tools/quarter_view/art/`, `reports/quarter_view/compare/` |
+| 이미 뽑아 둔 옆 화면 시트 | `.asset-work/fx/` |
+
+## 효과를 만들 때
+
+`skills/pixelfx/SKILL.md`의 맨 앞 쿼터뷰 절을 먼저 따릅니다. `docs/AUTHORING.md`는 옆 화면 효과의 규칙입니다.
+
+## 브랜치와 upstream
+
+- 작업은 `quarter-view`에서 합니다. `main`은 upstream과 같은 상태로만 둡니다.
+- 승인받은 작업 단위마다 검증하고 `origin quarter-view`에 커밋·push합니다.
+- upstream을 받아올 때는 `git fetch upstream`과 `git log main..upstream/main`으로 내용을 먼저 보고하고, 승인을 받은 뒤 `main`을 `--ff-only`로 옮기고 `quarter-view`에 merge합니다.
+
+## 검증과 보고
+
+- CI가 없으므로 push 전에 로컬에서 검증하고, 실행한 명령과 결과를 보고에 적습니다. 전체 효과 검사는 `node tools/check.mjs`입니다.
+- 사용자는 직접 돌려 볼 수 없습니다. 바뀐 효과는 옆 화면 원본과 쿼터뷰 결과를 나란히 놓은 PNG·GIF로, 되도록 Wildgrave 시험 장면의 바닥과 기사 위에 얹어 보여 줍니다.
+- 보여 줄 이미지는 `.look/`에 두고(git에 올리지 않음) 절대 경로 마크다운과 폴더 경로를 함께 적습니다.
+- 큰 변경은 변경 전후 표로 보고하고, 정해지지 않은 것은 `[제안]`이나 `[보류]`로 표시합니다.
+
+## 현재 상태와 다음 단계
+
+작업마다 이 절을 고칩니다.
+
+- 끝남: 1단계 지침.
+- 다음: 2단계 투영 기능과 내보내기.
+- 그다음: 사용자가 2단계 결과를 본 뒤 첫 묶음 7종(`holy/heal-aoe`, `ice/frost-nova`, `arcane/rune-circle`, `impacts/ground-slam`, `melee/sword-slash`, `projectiles/arrow`, `status/burning`).
+- `[보류]` `status/rage`의 빨강은 `feel.md`의 버프 색 규칙과 충돌합니다. 상태 효과 차례에 사용자에게 다시 묻습니다.

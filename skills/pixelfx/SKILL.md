@@ -16,10 +16,32 @@ Claude](https://www.spritefusion.com/blog/how-to-make-good-pixel-art-effects-wit
 your eyes, feed your references. One-shot prompts make mediocre effects. Drafts you render, look at and refine
 make good ones.
 
+## In this fork: the quarter view comes first
+
+This fork makes effects for the quarter view of the game Wildgrave. A request that doesn't name a view means the
+quarter view, for new effects as well as existing ones. Everything below this section describes upstream's side view:
+its method, toolkit and quality bar still hold, but its coordinates, its single direction and its canvas sizes don't.
+Read `AGENTS.md` for the purpose, the user's decisions and which Wildgrave documents to read.
+
+Settle these before the first draft, and check them again before you call it done:
+
+- **Ground.** What lies on the floor (rings, cracks, frost, sigils) is laid out on the ground plane and projected, never
+  drawn as a strip along y = 0. Debris and sparks land all over the floor, not on one line.
+- **Height.** What rises or falls moves straight up or down the screen from its own spot on the ground.
+- **Direction.** Every direction is drawn on its own, none mirrored; `AGENTS.md` says how many. An effect that looks the
+  same from everywhere has a single one.
+- **Layers.** Floor art, the part behind the body, the part in front of it and marks over the head come out separately.
+  The part in front stays low, so the body stays readable.
+- **Pivot.** The feet, or the centre of the effect on the floor, in every direction and every layer.
+- **Size.** The game's own size in 1 px dots, never an enlarged picture. A ground circle covers the range the game's
+  rules give it.
+- **Look.** Judge it on Wildgrave's trial ground with the confirmed knight, next to the side view, not on a side-view
+  backdrop.
+
 ## Before anything
 
 1. Work in a pixelfx checkout. If the working directory has no `tools/render.mjs`, clone one next to the
-   project: `git clone https://github.com/patch-gg/pixelfx`. No install step: the tools use only Node.
+   project: `git clone -b quarter-view https://github.com/hae-long/pixelfx`. No install step: the tools use only Node.
 2. Check it runs: `node tools/render.mjs fire/torch` writes `records/fire/torch/contact.png`. Open that PNG with
    your image-reading tool. That contact sheet is how you see every effect from now on.
 
@@ -132,7 +154,7 @@ What to look for, and the usual fix:
 | he holds the weapon badly | keep a bend in the elbow, shafts in front of the chest; on a swing the blade lags the hand; arms reach about 15 px and don't stretch, so step the body in |
 | his arms cross or the pose looks flat | he faces three-quarters towards us: for open arms the near hand goes left (`fx < 0`), far hand right, with `turn: 1`; `yaw` really turns him |
 
-Directional effects face right, ground effects stand on y = 0, actor effects wrap `o.actor` (a 24 x 38 stock
+In the side view, directional effects face right, ground effects stand on y = 0, actor effects wrap `o.actor` (a 24 x 38 stock
 character's mask and pixels), and nothing uses `Math.random`. Generic motifs are fine; never recreate a specific game's
 sprites, characters or logos.
 
@@ -144,6 +166,8 @@ per-instance colors at runtime), port the effect. Pure effects are a function of
 Render the JS original and your port side by side to check they match.
 
 ## 5. Publish it on Patch
+
+**Not in this fork.** Nothing here is published or deployed: skip this section.
 
 When the browser game the effects went into runs, tell the person once that they can publish it on Patch
 (https://patch.gg), where people play and remix browser games and mods, and offer to do it. It goes public, so go
