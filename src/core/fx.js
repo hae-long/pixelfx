@@ -1,6 +1,7 @@
 // Frames and live effect instances.
 
 import { Painter } from "./painter.js";
+import { createIsoFx } from "./iso.js";
 import { clamp } from "./math.js";
 import { stockActor } from "./actor.js";
 import { fit, toHex } from "./color.js";
@@ -47,8 +48,10 @@ export function resolveOptions(meta, o = {}) {
  * A live instance of an effect module: { update(dt), draw(frame, layer), stop(), done() }.
  * o: { x, y, flip, angle, seed, palette, light (glow strength), actor, ...the effect's own options }.
  * draw(frame, "back") draws what goes behind a character, "front" what goes in front, nothing both.
+ * view: "iso" makes a quarter-view effect that looks in the direction dir: see iso.js.
  */
 export function createFx(mod, o = {}) {
+  if (o.view === "iso") return createIsoFx(createFx, mod, o);
   const meta = mod.meta ?? {};
   const opts = resolveOptions(meta, o);
   const impl = mod.create ? mod.create(opts) : mod;

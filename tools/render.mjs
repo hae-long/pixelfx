@@ -10,6 +10,7 @@
 // Options: --gif --mp4 --sheet (transparent PNG + JSON) --all --max N (frames in the contact sheet)
 // --zoom N (contact sheet scale) --scale N (GIF/MP4) --bg dark|ground|sky|light|black|none --seed N --fps N --opts JSON --out DIR
 // --no-actor --loops N (repeat a loop in the GIF/MP4)
+// --view iso: the quarter view (docs/QUARTER_VIEW.md), with --dirs 1|8|16 --layers --as stand|aim|along
 //
 // This shows the effect by itself, with the character standing by. tools/act.mjs shows it acted out.
 
@@ -20,13 +21,16 @@ const args = process.argv.slice(2), flags = {}, ids = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (!a.startsWith("--")) ids.push(a);
-  else if (["gif", "mp4", "sheet", "all", "no-actor"].includes(a.slice(2))) flags[a.slice(2)] = true;
+  else if (["gif", "mp4", "sheet", "all", "no-actor", "layers"].includes(a.slice(2))) flags[a.slice(2)] = true;
   else flags[a.slice(2)] = args[++i];
 }
 if (!ids.length) {
   console.error("usage: node tools/render.mjs <id|category|pattern>... [--gif] [--mp4] [--sheet] [--all]");
   process.exit(1);
 }
+
+if (flags.view === "iso") process.exit(await (await import("./lib/isolib.mjs")).renderIsoCommand(ids, flags));
+if (flags.view) throw new Error(`unknown view "${flags.view}": use iso, or nothing for the side view`);
 
 const out = flags.out ?? join(ROOT, "records");
 let failed = 0;

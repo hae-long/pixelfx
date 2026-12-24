@@ -46,7 +46,7 @@
 
 ## 효과를 만들 때
 
-`skills/pixelfx/SKILL.md`의 맨 앞 쿼터뷰 절을 먼저 따릅니다. `docs/AUTHORING.md`는 옆 화면 효과의 규칙입니다.
+`skills/pixelfx/SKILL.md`의 맨 앞 쿼터뷰 절에서 시작하고, 만드는 방법은 `docs/QUARTER_VIEW.md`를 따릅니다. `docs/AUTHORING.md`는 옆 화면 효과의 규칙입니다.
 
 ## 브랜치와 upstream
 
@@ -56,7 +56,7 @@
 
 ## 검증과 보고
 
-- CI가 없으므로 push 전에 로컬에서 검증하고, 실행한 명령과 결과를 보고에 적습니다. 전체 효과 검사는 `node tools/check.mjs`입니다.
+- CI가 없으므로 push 전에 로컬에서 검증하고, 실행한 명령과 결과를 보고에 적습니다. 옆 화면 효과 검사는 `node tools/check.mjs`, 쿼터뷰와 옆 화면 보존 검사는 `node tools/iso.mjs verify`입니다.
 - 사용자는 직접 돌려 볼 수 없습니다. 바뀐 효과는 옆 화면 원본과 쿼터뷰 결과를 나란히 놓은 PNG·GIF로, 되도록 Wildgrave 시험 장면의 바닥과 기사 위에 얹어 보여 줍니다.
 - 보여 줄 이미지는 `.look/`에 두고(git에 올리지 않음) 절대 경로 마크다운과 폴더 경로를 함께 적습니다.
 - 큰 변경은 변경 전후 표로 보고하고, 정해지지 않은 것은 `[제안]`이나 `[보류]`로 표시합니다.
@@ -65,7 +65,7 @@
 
 작업마다 이 절을 고칩니다.
 
-- 끝남: 1단계 지침.
-- 다음: 2단계 투영 기능과 내보내기.
-- 그다음: 사용자가 2단계 결과를 본 뒤 첫 묶음 7종(`holy/heal-aoe`, `ice/frost-nova`, `arcane/rune-circle`, `impacts/ground-slam`, `melee/sword-slash`, `projectiles/arrow`, `status/burning`).
+- 끝남: 1단계 지침, 2단계 투영 기능과 내보내기. `src/iso/`에는 시험용 `_calibrate.js`만 있고 게임에 쓸 효과는 아직 없습니다.
+- 기다림: 사용자가 2단계 결과를 보고, 시트 형식의 요구 사항을 Wildgrave 담당 에이전트에게 전달합니다.
+- 다음: 첫 묶음 7종(`holy/heal-aoe`, `ice/frost-nova`, `arcane/rune-circle`, `impacts/ground-slam`, `melee/sword-slash`, `projectiles/arrow`, `status/burning`).
 - `[보류]` `status/rage`의 빨강은 `feel.md`의 버프 색 규칙과 충돌합니다. 상태 효과 차례에 사용자에게 다시 묻습니다.

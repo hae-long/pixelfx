@@ -21,7 +21,14 @@ make good ones.
 This fork makes effects for the quarter view of the game Wildgrave. A request that doesn't name a view means the
 quarter view, for new effects as well as existing ones. Everything below this section describes upstream's side view:
 its method, toolkit and quality bar still hold, but its coordinates, its single direction and its canvas sizes don't.
-Read `AGENTS.md` for the purpose, the user's decisions and which Wildgrave documents to read.
+Read `AGENTS.md` for the purpose, the user's decisions and which Wildgrave documents to read, and `docs/QUARTER_VIEW.md`
+for how to write one: the file goes in `src/iso/<category>/<name>.js`, next to the side view in `src/fx`, not over it.
+
+```
+node tools/iso.mjs look <id>                             # side view and quarter view on the game's trial scene
+node tools/render.mjs <id> --view iso --layers --sheet   # sheets for the game
+node tools/iso.mjs verify                                # the projection, every quarter-view effect, the side view intact
+```
 
 Settle these before the first draft, and check them again before you call it done:
 
@@ -35,8 +42,7 @@ Settle these before the first draft, and check them again before you call it don
 - **Pivot.** The feet, or the centre of the effect on the floor, in every direction and every layer.
 - **Size.** The game's own size in 1 px dots, never an enlarged picture. A ground circle covers the range the game's
   rules give it.
-- **Look.** Judge it on Wildgrave's trial ground with the confirmed knight, next to the side view, not on a side-view
-  backdrop.
+- **Look.** Judge it on the trial scene, next to the side view, not on a side-view backdrop.
 
 ## Before anything
 
