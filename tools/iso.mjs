@@ -3,12 +3,12 @@
 //
 //   node tools/iso.mjs look holy/heal-aoe             .look/holy/heal-aoe/: side view next to quarter view, PNG and GIF
 //   node tools/iso.mjs look melee/sword-slash           and every direction on one picture
-//   node tools/iso.mjs specs holy/heal-aoe            .look/spec-test/: the same effect as the game takes it now, with light, and so on, by day and night
+//   node tools/iso.mjs compare holy/heal-aoe          .look/compare/: as it was in another commit and as it is now, by day and night
 //   node tools/iso.mjs verify                         the projection, every effect in src/iso, and the side view untouched
 //
 // look: --dirs 1|8|16 (the effect's own number otherwise) --as stand|aim|along --out DIR --zoom N --opts JSON (quarter view) --t S (the moment to show)
 //       --at X,Y,H (where the effect sits, ahead of, to the right of and above the feet) --no-body --no-grid --name NAME
-// specs: --out DIR --quick (no GIFs)
+// compare: --base COMMIT (8c7208c otherwise: before the light) --no-base (only as it is now) --out DIR --quick (no GIFs) --opts JSON
 // verify: --base main (what the side view must still equal) --quick (skip the side view)
 //
 // Sheets for the game come from tools/render.mjs --view iso. The scene is read from the Wildgrave repository.
@@ -20,13 +20,14 @@ import { ROOT, FX_DIR, loadEffect, renderFrames, canvas, upscale, save, writeVid
 import { isoIds, loadIso, renderIso } from "./lib/isolib.mjs";
 import { onScene, hasWildgrave } from "./lib/wildgrave.mjs";
 import { verify } from "./lib/isoverify.mjs";
-import { specs } from "./lib/isospecs.mjs";
+import { compare } from "./lib/isocompare.mjs";
+import { PLAIN } from "./lib/base.mjs";
 
 const args = process.argv.slice(2), flags = {}, words = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (!a.startsWith("--")) words.push(a);
-  else if (["no-body", "no-grid", "quick"].includes(a.slice(2))) flags[a.slice(2)] = true;
+  else if (["no-body", "no-grid", "no-base", "quick"].includes(a.slice(2))) flags[a.slice(2)] = true;
   else flags[a.slice(2)] = args[++i];
 }
 const [command, ...ids] = words;
@@ -46,7 +47,7 @@ function board(cells, cols, zoom) {
 
 async function look(id) {
   const fx = await loadIso(id, flags.as), show = fx.mod.iso?.show ?? {}, at = flags.at?.split(",").map(Number) ?? show.at ?? [0, 0, 0];
-  const r = renderIso(fx, { dirs: flags.dirs && +flags.dirs, layers: true, options: flags.opts ? JSON.parse(flags.opts) : undefined });
+  const r = renderIso(fx, { dirs: flags.dirs && +flags.dirs, options: flags.opts ? JSON.parse(flags.opts) : undefined }), n = r.index.length; // in steps
   if (r.spill) console.error(`${id}  ${r.spill} px fell outside iso.size: grow it`);
   // room for the effect wherever its direction puts it, and for the knight
   const box = [64, 98, 64, 26];
@@ -58,14 +59,14 @@ async function look(id) {
   }
   const [l, u, rt, dn] = box.map((v) => Math.ceil(v) + 12), w = l + rt, h = u + dn, foot = [l, u];
   const hero = (t) => ({ hero: show.hero, ...show.pose?.(t) });
-  const shot = (dir, i, of = r) => onScene(of, dir, i, { w, h, foot, at: viewOf(dir).at(...at), run: run(dir, i / r.fps), body: !flags["no-body"], grid: !flags["no-grid"], pose: hero(i / r.fps), target: show.target });
+  const shot = (dir, i, of = r) => onScene(of, dir, of.index[i], { w, h, foot, at: viewOf(dir).at(...at), run: run(dir, i / r.fps), body: !flags["no-body"], grid: !flags["no-grid"], pose: hero(i / r.fps), target: show.target });
   const zoom = +(flags.zoom ?? (w > 300 ? 1 : 2));
   const dir = join(flags.out ?? join(ROOT, ".look"), id.replace(/(^|\/)_/, "$1")), base = flags.name ?? "compare", made = [];
   const side = existsSync(join(FX_DIR, id + ".js")) ? await loadEffect(id) : null, s = side && renderFrames(side, { fps: r.fps });
-  const best = flags.t || show.t !== undefined ? Math.min(r.n - 1, Math.round((flags.t ?? show.t) * r.fps)) : busiest(r), first = r.dirs[r.dirs.length === 8 ? 2 : 0];
+  const best = flags.t || show.t !== undefined ? Math.min(n - 1, Math.round((flags.t ?? show.t) * r.fps)) : r.index.indexOf(busiest(r)), first = r.dirs[r.dirs.length === 8 ? 2 : 0];
   // each view's own moments, from its start to its end; every frame of a short quarter view
   const spread = (n, k) => (n <= k ? Array.from({ length: n }, (_, i) => i) : Array.from({ length: k }, (_, i) => Math.round(((i + 0.5) / k) * n - 0.5)));
-  const picks = spread(r.n, 9), wide = w > 300 ? 3 : 5, rows = [];
+  const picks = spread(n, 9), wide = w > 300 ? 3 : 5, rows = [];
   if (s) rows.push(board(spread(s.n, 6).map((i) => ({ w: s.w, h: s.h, data: s.frames[i].color, text: `side ${(i / r.fps).toFixed(2)}s` })), 6, 1));
   rows.push(board(picks.map((i) => ({ w, h, data: shot(first, i).data, text: `quarter ${first === "omni" ? "" : first + " "}${(i / r.fps).toFixed(2)}s` })), Math.min(picks.length, wide), 1));
   made.push(save(join(dir, `${base}.png`), stack(rows).png()));
@@ -78,18 +79,18 @@ async function look(id) {
   }
   // the choices an effect leaves open, next to each other
   if (show.variants) {
-    const all = Object.entries(show.variants).map(([text, options]) => ({ w, h, data: shot(first, best, renderIso(fx, { layers: true, options })).data, text }));
+    const all = Object.entries(show.variants).map(([text, options]) => ({ w, h, data: shot(first, best, renderIso(fx, { options })).data, text }));
     made.push(save(join(dir, `${base}_options.png`), board(all, Math.min(4, all.length), 3).png()));
   }
   // both views playing side by side; every direction when there are several. The shorter one starts over while the longer plays on
-  const moving = r.dirs.length > 1 ? r.dirs : [first], cols = moving.length > 1 ? 4 : 1, rest = r.loop ? 0 : 5, turn = r.n + rest;
+  const moving = r.dirs.length > 1 ? r.dirs : [first], cols = moving.length > 1 ? 4 : 1, rest = r.loop ? 0 : 5, turn = n + rest;
   const total = s ? Math.max(turn, Math.ceil((s.n + (side.meta.loop ? 0 : rest)) / turn) * turn) : turn, blank = canvas(w, h);
   const played = [];
   const frames = Array.from({ length: total }, (_, i) => {
-    const j = i % turn, quarter = (played[j] ??= board(moving.map((d) => ({ w, h, data: j < r.n ? shot(d, j).data : still(d), text: d === "omni" ? "quarter" : d })), cols, zoom));
+    const j = i % turn, quarter = (played[j] ??= board(moving.map((d) => ({ w, h, data: j < n ? shot(d, j).data : still(d), text: d === "omni" ? "quarter" : d })), cols, zoom));
     return s ? stack([board([{ w: s.w, h: s.h, data: s.frames[side.meta.loop ? i % s.n : Math.min(i, s.n - 1)].color, text: "side" }], 1, zoom), quarter], cols === 1) : quarter;
   });
-  function still(d) { return onScene({ ...r, frames: {} }, d, 0, { w, h, foot, body: !flags["no-body"], grid: !flags["no-grid"], run: run(d, r.n / r.fps), at: viewOf(d).at(...at), target: show.target, pose: hero(r.n / r.fps) }).data ?? blank.data; }
+  function still(d) { return onScene({ ...r, frames: {}, light: undefined }, d, 0, { w, h, foot, body: !flags["no-body"], grid: !flags["no-grid"], run: run(d, n / r.fps), at: viewOf(d).at(...at), target: show.target, pose: hero(n / r.fps) }).data ?? blank.data; }
   const gif = join(dir, `${base}.gif`);
   if (writeVideo(gif, { w: frames[0].w, h: frames[0].h, fps: r.fps, frames: frames.map((f) => ({ color: f.data })) }, 1)) made.push(gif);
   console.log(`${id}  ${r.w}x${r.h}, pivot ${r.pivot}, radius ${r.radius.toFixed(2)}, lift ${r.lift}, ${r.loop ? "loop" : "once"}, ${r.dirs.length} x ${r.n} frames, ${r.layers.join(" ")}\n  ${made.join("\n  ")}`);
@@ -116,9 +117,9 @@ if (command === "look" && ids.length) {
   let failed = 0;
   for (const id of isoIds(ids, flags.as)) await look(id).catch((e) => (failed++, console.error(`${id}  FAILED: ${e.stack}`)));
   process.exitCode = failed ? 1 : 0;
-} else if (command === "specs" && ids.length) process.exitCode = await specs(ids, flags.out, flags.quick);
+} else if (command === "compare" && ids.length) process.exitCode = await compare(ids, { base: flags["no-base"] ? undefined : flags.base ?? PLAIN, out: flags.out, quick: flags.quick, options: flags.opts ? JSON.parse(flags.opts) : undefined });
 else if (command === "verify") process.exitCode = await verify({ base: flags.base ?? "main", quick: flags.quick });
 else {
-  console.error("usage: node tools/iso.mjs look <id>... [--dirs 8] | specs <id>... | verify");
+  console.error("usage: node tools/iso.mjs look <id>... [--dirs 8] | compare <id>... | verify");
   process.exitCode = 1;
 }

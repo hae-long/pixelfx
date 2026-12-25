@@ -48,7 +48,6 @@ export function viewOf(name = "omni") {
     name, theta, screen: Math.atan2(s * DEPTH, c), squash: Math.hypot(c, s * DEPTH),
     forward: [c, s, 0], right: [clean(-s), c, 0],
     at: (x, y = 0, h = 0) => [x * c - y * s, x * s + y * c, h],
-    spec: SPEC,
   };
 }
 
@@ -88,18 +87,28 @@ function pool(p, x0, y0, x1, y1, r, c, k, dist) {
 export class IsoPainter extends Painter {
   reset() {
     super.reset();
-    this.soft = undefined;
+    this.soft = false; this.lamps = null;
     return this.begin(0, 0, viewOf());
   }
-  // soft: true, what is half there is drawn half transparent; false, it is dithered and nothing is ever translucent;
-  // undefined, as on the side view (put dithers, blend and disc are translucent)
+  // soft: what is half there is drawn half transparent instead of dithered. The colours never mix: where two lie over each
+  // other the stronger one stays and only their alphas add up, so every pixel keeps a colour that was asked for
   put(sx, sy, c, a = 1) {
-    if (this.soft && a * this.fade < 1) super.blendPx(sx, sy, c, a);
+    if (this.soft && a * this.fade < 1) this.blendPx(sx, sy, c, a);
     else super.put(sx, sy, c, a);
   }
   blendPx(sx, sy, c, a) {
-    if (this.soft === false) super.put(sx, sy, c, a);
-    else super.blendPx(sx, sy, c, a);
+    if (!this.soft) return super.blendPx(sx, sy, c, a);
+    a *= this.fade;
+    if (!c || a <= 0.004) return;
+    const x = sx - this.ox, y = sy - this.oy;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    const i = y * this.w + x, d = this.C[i], under = ((d >>> 24) / 255) * (1 - a);
+    this.C[i] = ((Math.round((a + under) * 255) << 24) | ((a >= under ? c : d) & 0xffffff)) >>> 0;
+  }
+  // lamps: a list that gets every round glow as { x, y, rx, ry, c, k }, from the pivot; lamps.more is set when there is other light
+  add(sx, sy, c, k) {
+    if (this.lamps && !this.round) this.lamps.more = true;
+    super.add(sx, sy, c, k);
   }
   /** Put the pivot at (x, y) in frame space, looking in a direction. */
   begin(x, y, view) {
@@ -137,8 +146,13 @@ export class IsoPainter extends Painter {
 
   // upright planes keep the painter's round glow
   glow(x, y, r, c, k = 0.5) {
-    if (!this.flat) return super.glow(x, y, r, c, k);
-    pool(this, x, y, x, y, r, c, k, (px, py) => Math.hypot(px - x, py - y));
+    const strength = k * this.fade * this.lightK;
+    if (r < 1 || strength <= 0.004) return;
+    this.round = !this.flat || (this.m[0] === 1 && !this.m[1] && !this.m[2]); // a circle, or the ground's ellipse
+    if (this.lamps && this.round) this.lamps.push({ x: this.toX(x, y) - this.X, y: this.toY(x, y) - this.Y, rx: r, ry: this.flat ? r * this.m[3] : r, c, k: strength });
+    if (!this.flat) super.glow(x, y, r, c, k);
+    else pool(this, x, y, x, y, r, c, k, (px, py) => Math.hypot(px - x, py - y));
+    this.round = false;
   }
   glowRing(x, y, R, r, c, k = 0.5) {
     if (!this.flat) return super.glowRing(x, y, R, r, c, k);
@@ -196,36 +210,26 @@ export function isoPainterFor(frame) {
 export const LAYERS = ["ground", "back", "front", "over"];
 
 /**
- * What an export may use beyond the game's present rules; all off by default. light: the glow, kept apart from the layers to be
- * added on top of everything. long: the length of the side view (iso.long, seconds) and what fills it. alpha: translucent
- * smoke and afterglow in the long drawing, which is dithered without it. line: how many px the thinnest line has, for
- * effects with iso.line.
- */
-export const SPEC = { light: false, alpha: false, long: false, line: 1 };
-/** An effect's meta under a spec. */
-export const metaFor = (mod, spec) => (spec?.long && mod.iso.long ? { ...mod.meta, duration: mod.iso.long } : mod.meta);
-
-/**
  * createFx for the quarter view; createFx(effect, { view: "iso", dir }) comes here. draw(frame, layer) draws one of LAYERS,
- * or all of them. The effect is a module with `meta`, `iso` and create(o, view): see docs/QUARTER_VIEW.md. With a spec (see
- * SPEC), the effect finds it in view.spec, and draw(frame, "light") draws the glow that belongs to no layer.
+ * or "light", the glow that belongs to no layer, or everything. The effect is a module with `meta`, `iso` and create(o, view):
+ * see docs/QUARTER_VIEW.md. draw(frame, layer, lamps) also notes the round glows in a list: see IsoPainter.
  */
-export function createIsoFx(createFx, mod, { view: _, dir, spec, ...o }) {
+export function createIsoFx(createFx, mod, { view: _, dir, ...o }) {
   if (!mod.iso) throw new Error(`${mod.meta?.name ?? "this effect"} has no quarter-view version: see docs/QUARTER_VIEW.md`);
   if (o.flip || o.angle) throw new Error("the quarter view draws every direction: pass dir, not flip or angle");
-  const view = { ...viewOf(dir), spec: { ...SPEC, ...spec } };
-  let impl, want;
+  const view = viewOf(dir);
+  let impl, want, list;
   const fx = createFx({
-    meta: metaFor(mod, spec),
+    meta: mod.meta,
     create(opts) {
       impl = mod.create(opts, view);
       return {
         update: impl.update && ((dt, op) => impl.update(dt, op)),
         draw(p, t, op) {
-          for (const layer of want ? [want] : spec?.light ? [...LAYERS, "light"] : LAYERS) {
+          for (const layer of want ? [want] : [...LAYERS, "light"]) {
             if (!impl[layer]) continue;
             const q = isoPainterFor(p.frame).begin(p.tx, p.ty, view);
-            q.fade = p.fade; q.lightK = spec && !spec.light ? 0 : p.lightK; q.layer = layer; q.soft = spec && !!spec.alpha;
+            q.fade = p.fade; q.lightK = p.lightK; q.layer = layer; q.soft = !!mod.iso.soft; q.lamps = list ?? null;
             impl[layer](q, t, op);
           }
         },
@@ -234,9 +238,9 @@ export function createIsoFx(createFx, mod, { view: _, dir, spec, ...o }) {
   }, o);
   const draw = fx.draw;
   fx.view = view;
-  fx.draw = (frame, layer) => {
-    if (layer && layer !== "light" && !LAYERS.includes(layer)) throw new Error(`unknown layer "${layer}": use ${LAYERS.join(", ")}`);
-    want = layer;
+  fx.draw = (frame, layer, lamps) => {
+    if (layer && layer !== "light" && !LAYERS.includes(layer)) throw new Error(`unknown layer "${layer}": use ${LAYERS.join(", ")} or light`);
+    want = layer; list = lamps;
     draw(frame, "front");
   };
   return fx;

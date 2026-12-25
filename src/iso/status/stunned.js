@@ -43,5 +43,13 @@ export function create(o) {
         inked(p, (q) => star(q.stand(pos(g)), 6.6 + 1.7 * near, Math.sin(g * 3) * 0.22, near > -0.35), { all: true });
       }
     },
+    light(p) {
+      const turn = ((Math.round(t / F) % N) / N / STARS) * TAU;
+      for (let i = 0; i < STARS; i++) {
+        const g = turn + (i / STARS) * TAU, near = Math.sin(g), at = (x) => [Math.cos(x) * R, Math.sin(x) * R, o.height + Math.sin(x * 2) * 1.5];
+        p.stand(at(g)).glow(0, 0, 15 + 3 * near, C[2], 0.5 + 0.12 * near);
+        p.stand(at(g - 0.6)).glow(0, 0, 9, C[1], 0.24);
+      }
+    },
   };
 }

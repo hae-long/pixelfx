@@ -6,6 +6,8 @@ import { inflateSync } from "node:zlib";
 import { join } from "node:path";
 import { TILE, cells, project, viewOf, smooth, FACINGS } from "../../src/core/index.js";
 import { ROOT, canvas } from "./fxlib.mjs";
+import { DAYLIGHT } from "./isolib.mjs";
+import { lay as layLight } from "./light.mjs";
 
 export const WILDGRAVE = process.env.WILDGRAVE_DIR ?? join(ROOT, "..", "wildgrave");
 const TRIAL = join(WILDGRAVE, "tools", "quarter_view"), ART = join(TRIAL, "art");
@@ -121,16 +123,6 @@ function darken(img, [x, y]) {
       for (let c = 0; c < 3; c++) d[i + c] *= dark[c] + (1 - dark[c]) * lit;
     }
 }
-/** How much of an effect's light shows by day; at night all of it does. A proposal: the game can turn it with its clock. */
-export const DAYLIGHT = 0.65;
-/** Lay a frame of light over a picture as additive blending does: its colour times its alpha on top of what is there. */
-function addLight(img, f, w, h, x, y, k) {
-  for (let j = Math.max(0, -y); j < Math.min(h, img.h - y); j++)
-    for (let i = Math.max(0, -x); i < Math.min(w, img.w - x); i++) {
-      const s = (j * w + i) * 4, d = ((y + j) * img.w + x + i) * 4, a = (f[s + 3] / 255) * k;
-      if (a) for (let c = 0; c < 3; c++) img.data[d + c] += f[s + c] * a;
-    }
-}
 /** Put one frame of a rendered effect round a hero: floor art and what's behind, the body, what's in front. run: how far both have moved, in the world;
  * the view goes with them, as the game's does.
  * target: a hero to stand where the effect is, facing the first one. night: the world [a, b] of a hero's light from the feet, to see it at night:
@@ -149,6 +141,6 @@ export function onScene(r, dir, i, { w, h, foot, facing, at = [0, 0, 0], run = [
   if (!away) hit();
   if (lamp) darken(img, project(...lamp).map((v, k) => foot[k] + v));
   if (!away) (put("front"), put("over"), put("all"));
-  if (r.light) addLight(img, r.light.frames[dir][i], r.light.w, r.light.h, x + r.pivot[0] - r.light.pivot[0], y + r.pivot[1] - r.light.pivot[1], lamp ? 1 : DAYLIGHT);
+  layLight(img, r.light, dir, i, x + r.pivot[0], y + r.pivot[1], lamp ? 1 : DAYLIGHT);
   return img;
 }

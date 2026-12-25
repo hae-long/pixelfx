@@ -2,7 +2,7 @@
 // 1 and 2 cells on the ground, an arrow for the direction with a tick on the body's right hand, posts standing round the
 // body, grit thrown evenly all round, a shaft flying ahead at the height of the chest, a mark over the head.
 //
-//   node tools/render.mjs _calibrate --view iso --layers --sheet
+//   node tools/render.mjs _calibrate --view iso
 
 import { cells, GroundParticles, P, Rng, hex, TAU, WHITE } from "../core/index.js";
 

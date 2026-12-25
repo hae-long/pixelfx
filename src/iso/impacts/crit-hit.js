@@ -66,5 +66,17 @@ export function create(o, view) {
           }
       }, { ink: INK, all: f === 0 });
     },
+    light(p) {
+      const f = Math.round(t / F);
+      if (f > 4) return;
+      p.stand(at).glow(0, 0, 88 * k, C[2], [0.72, 0.66, 0.4, 0.2, 0.08][f]);
+      p.glow(0, 0, 34 * k, C[3], [0.7, 0.5, 0.16, 0, 0][f]);
+      if (f < 4) { const [a, b] = view.at([20, 34, 54, 66][f] * k * long, 0); p.stand([a, b, o.height]).glow(0, 0, 40 * k, C[2], [0.3, 0.5, 0.42, 0.2][f]); }
+      p.floor().glow(0, 0, 110 * k, C[1], [0.42, 0.4, 0.26, 0.13, 0.05][f]);
+      sparks.forEach((s, i) => {
+        const w = thrown(at, s.v, t, 900);
+        if (f > 0 && f <= s.last && !w.down) p.stand(w.at).glow(0, 0, (i % 3 ? 8 : 12) * k, C[2], 0.5);
+      });
+    },
   };
 }

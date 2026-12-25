@@ -25,10 +25,10 @@ Read `AGENTS.md` for the purpose, the user's decisions and which Wildgrave docum
 for how to write one: the file goes in `src/iso/<category>/<name>.js`, next to the side view in `src/fx`, not over it.
 
 ```
-node tools/iso.mjs look <id>                             # side view and quarter view on the game's trial scene
-node tools/render.mjs <id> --view iso --layers --sheet   # sheets for the game
-node tools/iso.mjs specs <id>                            # with light, translucency, the source's length: a comparison, not the game's rules
-node tools/iso.mjs verify                                # the projection, every quarter-view effect, the side view intact
+node tools/iso.mjs look <id>                 # side view and quarter view on the game's trial scene
+node tools/iso.mjs compare <id> --quick      # before the light and now, by day and at night, and the memory it takes
+node tools/render.mjs <id> --view iso        # sheets for the game
+node tools/iso.mjs verify                    # the projection, every quarter-view effect, the side view intact
 ```
 
 Settle these before the first draft, and check them again before you call it done:
@@ -42,8 +42,14 @@ Settle these before the first draft, and check them again before you call it don
   The part in front stays low, so the body stays readable.
 - **Pivot.** The feet, or the centre of the effect on the floor, in every direction and every layer.
 - **Size.** The game's own size in 1 px dots, never an enlarged picture. A ground circle covers the range the game's
-  rules give it.
-- **Look.** Judge it on the trial scene, next to the side view, not on a side-view backdrop.
+  rules give it; one wider than 2 cells has 2 px lines.
+- **Light.** Every effect has a `light(p)`, kept apart from the drawing and added on top of the night. An effect without
+  it, flat and opaque, is the old rule: don't go back to it.
+- **Translucency and afterglow.** Skills, ultimates and explosions (`iso.soft`) use translucent smoke, veils and fades: the
+  hit is told within 0.6 s, all of it is over within 1.5 to 2 s. What clings to hordes of enemies, hit sparks, slashes and
+  projectiles stay opaque.
+- **Memory.** Every effect has a budget in the graphics card (`docs/QUARTER_VIEW.md`); `compare` prints what it takes.
+- **Look.** Judge it on the trial scene by day and at night, not on a side-view backdrop.
 
 ## Before anything
 

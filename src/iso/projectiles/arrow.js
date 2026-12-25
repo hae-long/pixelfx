@@ -58,5 +58,11 @@ export function create(o, view) {
         if (f === 1) (g.line(-head * 0.5, up * 4, -head * 0.5, up * 6, ST[2]), g.line(-head * 0.5 - 1.6, up * 4.4, -head * 0.5 + 1.6, up * 4.4, ST[2]));
       }, { all: true });
     },
+    // hardly any: enough to follow it through the dark, brighter when the blade catches the light
+    light(p) {
+      const f = Math.round(t / F) % N;
+      p.aim([0, 0, o.height]).glow(-head * 0.6, 0, 15, A[1], f === 1 ? 0.42 : 0.26);
+      for (const [x, r, k] of [[-len * 0.6, 13, 0.16], [-len, 12, 0.13], [-len - 18 * q, 10, 0.08]]) p.glow(x, 0, r, A[0], k);
+    },
   };
 }

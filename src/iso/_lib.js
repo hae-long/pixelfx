@@ -1,7 +1,7 @@
-// Shared by the quarter-view effects: Wildgrave's colours and the way its own effects are drawn. Every pixel is opaque
-// and in the game's palette: no glow, no dither, no fading. Things end by breaking up and shrinking, light comes from the
-// upper left, the near side is the heavier one. Files starting with _ are helpers, not effects.
-// Glow and what is half transparent (puff, veil) come only with a spec that allows them: see SPEC in src/core/iso.js.
+// Shared by the quarter-view effects: Wildgrave's colours and the way its effects are drawn (docs/QUARTER_VIEW.md). Every pixel
+// has a colour of the game's palette; light comes from the upper left, the near side is the heavier one. Every effect has a
+// light of its own, kept apart from the drawing. Only skills, ultimates and explosions (iso.soft) use what is half transparent
+// (puff, veil, an alpha); the others are opaque and end by breaking up and shrinking. Files starting with _ are helpers.
 
 import { hex, clamp, cells, rand, noise2, smooth, project, createFrame, clearFrame, isoPainterFor, TAU } from "../core/index.js";
 import { tnoise } from "../fx/status/_lib.js";
@@ -23,6 +23,20 @@ export const stage = (above, margin = 24) => {
   const box = (o) => [Math.ceil(cells(o.radius)) + margin, Math.ceil(cells(o.radius) / 2)];
   return { size: (o) => { const [w, h] = box(o); return [w * 2, h * 2 + above + margin]; }, origin: (o) => { const [w, h] = box(o); return [w, h + above]; } };
 };
+/** How many px the lines of a circle on the ground have: a wide one would look thin with 1. */
+export const lineOf = (radius) => (radius > 2 ? 2 : 1);
+/** A clean circle on the ground, px thick on the screen all the way round. c and a may be functions of the ground angle. */
+export function circleLine(p, r, c, a = 1, px = 1) {
+  if (px === 1) return p.hoop(r, c, a);
+  const get = (v, g) => (typeof v === "function" ? v(g) : v);
+  p.floor().shade(-r - 1, -r - 1, r + 1, r + 1, (x, y, o) => {
+    const d = Math.hypot(x, y);
+    if (d > r || d < r - px * 2) return;
+    const g = Math.atan2(y, x);
+    if (r - d > px * Math.hypot(Math.cos(g), Math.sin(g) * 2)) return;
+    o.c = get(c, g); o.a = get(a, g);
+  });
+}
 /** The ground angle g is on the near half (toward the viewer). */
 export const isNear = (g) => Math.sin(g) >= 0;
 /** 0 at the far point of a circle on the ground, 1 at the near one. */

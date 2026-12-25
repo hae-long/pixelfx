@@ -1,18 +1,25 @@
 // The checks behind `node tools/iso.mjs verify`.
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, mkdtempSync, readdirSync, statSync } from "node:fs";
-import { spawn, execFileSync } from "node:child_process";
-import { availableParallelism, tmpdir } from "node:os";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import {
-  createFrame, clearFrame, isoPainterFor, viewOf, project, cells, dirNames, GroundParticles, P, Rng, TILE, PITCH, FACINGS, ANGLES, LAYERS, WHITE, TAU,
+  createFrame, clearFrame, isoPainterFor, viewOf, project, cells, dirNames, GroundParticles, P, Rng, TILE, PITCH, FACINGS, ANGLES, LAYERS, WHITE, TAU, hex,
 } from "../../src/core/index.js";
 import { ROOT, allIds } from "./fxlib.mjs";
-import { ISO_DIR, loadIso, renderIso, isoSheet, stageOf } from "./isolib.mjs";
+import { ISO_DIR, loadIso, renderIso, isoSheets, megabytes, stageOf } from "./isolib.mjs";
+import { lay } from "./light.mjs";
+import { commitOf, unpacked } from "./base.mjs";
 import { hasWildgrave, sceneNumbers, gamePalette, WILDGRAVE } from "./wildgrave.mjs";
 
 const near = (a, b, d) => Math.abs(a - b) <= d;
 const deg = (r) => (r * 180) / Math.PI;
+/** The budget of docs/QUARTER_VIEW.md in the graphics card, in MB: for all effects together, and for one that reaches `radius` cells (0: it stays on a body). */
+const TOTAL_MB = 96, mostMb = (radius) => (radius > 2.5 ? 16 : radius > 0 ? 7 : 5);
+const LONGEST = 2; // seconds a one-shot may last with its afterglow
 
 export async function verify({ base, quick }) {
   let failed = 0;
@@ -23,10 +30,16 @@ export async function verify({ base, quick }) {
   if (hasWildgrave()) say("numbers match Wildgrave", numbers(), WILDGRAVE);
   else say("numbers match Wildgrave", [`not checked: no Wildgrave at ${WILDGRAVE} (set WILDGRAVE_DIR)`]);
   for (const [what, test] of Object.entries(geometry)) say(what, test());
-  for (const id of ["_calibrate", ...allIds(ISO_DIR)]) {
-    const t0 = performance.now(), { errors, note } = await effect(id).catch((e) => ({ errors: [e.message] }));
-    say(id, errors, note && `${note}, ${((performance.now() - t0) / 1000).toFixed(1)} s`);
-  }
+  // the effects, each in a thread of its own, on half of the machine's cores
+  const ids = ["_calibrate", ...allIds(ISO_DIR)], left = [...ids], found = {};
+  const work = async () => {
+    for (let id; (id = left.shift()); )
+      found[id] = await new Promise((done) => new Worker(fileURLToPath(import.meta.url), { workerData: { check: id } }).once("message", done).once("error", (e) => done({ errors: [e.message] })));
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, work));
+  for (const id of ids) say(id, found[id].errors, found[id].note);
+  const all = ids.reduce((n, id) => n + (id[0] === "_" ? 0 : found[id].mb ?? 0), 0);
+  say("all of them fit into the graphics card", all > TOTAL_MB ? [`they take ${all.toFixed(1)} MB`] : [], `${all.toFixed(1)} of ${TOTAL_MB} MB`);
   if (quick) console.log("--    side view: skipped (--quick)");
   else {
     const { errors, note } = await sideView(base);
@@ -124,38 +137,71 @@ const geometry = {
     if (pixels((p) => ps.draw(p.stand(), "back")).some(([, y]) => y > 0) || pixels((p) => ps.draw(p.stand(), "front")).some(([, y]) => y < -1)) errors.push("back and front are mixed up");
     return errors;
   },
+  "listed glows look like the painted ones, on the ground and upright"() {
+    const p = isoPainterFor(clearFrame(sheet)).begin(O, O, viewOf()), list = (p.lamps = []), img = { w: S, h: S, data: new Uint8ClampedArray(S * S * 4) };
+    p.floor([30, 40, 0]).glow(0, 0, 120, hex("#f28e2b"), 0.5);
+    p.stand([-50, 10, 60]).glow(3, 4, 40, hex("#78aee6"), 0.8);
+    lay(img, { lamps: { omni: [list] } }, "omni", 0, O, O);
+    let most = 0;
+    for (let i = 0; i < S * S; i++) for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(((sheet.light[i] >>> (8 * c)) & 255) - img.data[i * 4 + c]));
+    p.glowRing(0, 0, 50, 10, WHITE, 0.5);
+    return [...(list.length !== 2 ? [`${list.length} glows listed, not 2`] : []), ...(most > 2 ? [`they differ by up to ${most} of 255`] : []), ...(list.more ? [] : ["light that is no round glow goes unnoticed"])];
+  },
 };
 
 // ---- one effect, as it would be exported
 async function effect(id) {
-  const errors = [], fx = await loadIso(id), { meta, iso } = fx.mod, dirs = iso.dirs ?? 1;
+  const errors = [], fx = await loadIso(id), { meta, iso } = fx.mod, dirs = iso.dirs ?? 1, own = id !== "_calibrate";
   if (/Math\.random/.test(readFileSync(fx.file, "utf8"))) errors.push("uses Math.random: use a seeded Rng");
   for (const v of Object.values(stageOf(fx.mod))) if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isInteger)) throw new Error("iso.size and iso.origin must be [x, y] in whole pixels");
   const unknown = Object.keys(fx.mod.create({ ...meta.options, seed: 1 }, viewOf(dirNames(dirs)[0]))).filter((k) => !["update", "light", ...LAYERS].includes(k));
-  if (unknown.length) errors.push(`create returns ${unknown}: layers are ${LAYERS.join(", ")}`);
-  const r = renderIso(fx, { dirs, layers: true, seed: 1 });
+  if (unknown.length) errors.push(`create returns ${unknown}: layers are ${LAYERS.join(", ")} and light`);
+  const r = renderIso(fx, { dirs, seed: 1 });
   let spill = r.spill;
   for (const seed of [2, 3]) spill = Math.max(spill, renderIso(fx, { dirs, seed }).spill);
   if (spill) errors.push(`${spill} px fall outside iso.size: grow it`);
-  if (!meta.loop && r.n > Math.ceil(meta.duration * 12 - 1e-6)) errors.push("still draws at the end of its duration");
-  for (const l of r.layers) {
-    const { json } = isoSheet(fx, r, l), m = json.meta.wildgrave;
-    if (json.frames.length !== r.dirs.length * r.n || m.frame_w !== r.w || m.pivot.x !== r.pivot[0] || m.durations_ms.length !== r.n) errors.push(`${l}: the sheet doesn't match the others`);
+  if (!meta.loop && r.index.length > Math.ceil(meta.duration * 12 - 1e-6)) errors.push("still draws at the end of its duration");
+  const sheets = isoSheets(fx, r), mb = megabytes(sheets);
+  errors.push(...packed(r, sheets));
+  if (own) {
+    errors.push(...drawnForTheGame(r, iso.soft), ...reaches(fx, r));
+    if (!r.light) errors.push("has no light");
+    if (mb > mostMb(r.radius)) errors.push(`takes ${mb.toFixed(1)} MB, more than ${mostMb(r.radius)}`);
+    if (!meta.loop && meta.duration > LONGEST) errors.push(`lasts ${meta.duration} s, more than ${LONGEST}`);
+    if (iso.tail && !iso.soft) errors.push("an afterglow (iso.tail) is for effects that may be translucent (iso.soft)");
+    if (iso.tail > 0.6 + 1e-9) errors.push(`the part that tells of the hit lasts ${iso.tail} s, more than 0.6`);
   }
-  if (id !== "_calibrate") errors.push(...drawnForTheGame(r), ...reaches(fx, r));
-  if (iso.long) errors.push(...specs(fx, r));
   // a loop's last step is like its others
   if (meta.loop && r.n > 2)
     for (const l of r.layers) {
-      const f = r.frames[l][r.dirs[0]], step = (a, b) => a.reduce((n, v, i) => n + (i % 4 === 3 && v !== b[i]), 0);
+      const f = r.frames[l][r.dirs[0]], step = (a, b) => a.reduce((n, v, i) => n + (i % 4 === 3 && Math.abs(v - b[i]) > 60), 0);
       const steps = f.slice(1).map((v, i) => step(f[i], v)).sort((a, b) => a - b), seam = step(f[r.n - 1], f[0]);
       if (seam > Math.max(12, 2 * steps[Math.floor(steps.length * 0.9)])) errors.push(`${l}: the loop has a seam (${seam} px change)`);
     }
-  return { errors, note: `${r.dirs.length} x ${r.n} frames of ${r.w}x${r.h}, ${r.layers.join(" ")}` };
+  const s = r.index.length / 12;
+  return { errors, mb, note: `${r.dirs.length} x ${r.n} frames in ${s.toFixed(2)} s, ${r.layers.join(" ")}${r.light ? (r.light.lamps ? " + listed light" : " + light") : ""}, ${mb.toFixed(2)} MB` };
+}
+if (!isMainThread && workerData?.check) parentPort.postMessage(await effect(workerData.check));
+
+/** Put together from its sheet again, every frame is what it was. */
+function packed(r, sheets) {
+  const errors = [], lit = r.light?.frames;
+  for (const [s, of, layers] of [[sheets[0], r, r.layers], ...(lit ? [[sheets[1], { ...r.light, frames: { light: lit } }, ["light"]]] : [])]) {
+    const m = s.json.meta.wildgrave, img = s.data;
+    if (s.json.frames.length !== layers.length * r.dirs.length * r.n || m.durations_ms.length !== r.n || m.pivot.x !== of.pivot[0] || m.pivot.y !== of.pivot[1]) errors.push(`${s.name}: the numbers of the sheet don't match the frames`);
+    let k = 0, wrong = 0;
+    for (const l of layers) for (const d of r.dirs) for (const f of of.frames[l][d]) {
+      const { frame: q, spriteSourceSize: at } = s.json.frames[k++], back = new Uint8ClampedArray(of.w * of.h * 4);
+      for (let y = 0; y < q.h; y++) back.set(img.subarray(((q.y + y) * s.w + q.x) * 4, ((q.y + y) * s.w + q.x + q.w) * 4), ((at.y + y) * of.w + at.x) * 4);
+      for (let i = 0; i < f.length; i += 4) for (let c = 0; c < (m.blend === "add" ? 3 : 4); c++) if (Math.abs(f[i + c] - back[i + c]) > (m.blend === "add" ? 2 : 0) && (m.blend === "add" || f[i + 3] || back[i + 3])) wrong++;
+    }
+    if (wrong) errors.push(`${s.name}: ${wrong} values come back different from the sheet`);
+  }
+  return errors;
 }
 
-/** The game's sheets are opaque and in its palette, so what isn't would change on the way there. */
-function drawnForTheGame(r) {
+/** Every pixel has a colour of the game's palette, and only a skill's, an ultimate's or an explosion's (soft) may be translucent. */
+function drawnForTheGame(r, soft) {
   if (!hasWildgrave()) return ["colours not checked: no Wildgrave"];
   const palette = gamePalette(), wrong = new Map();
   let faint = 0;
@@ -169,22 +215,9 @@ function drawnForTheGame(r) {
           if (!palette.has(c)) wrong.set(c, (wrong.get(c) ?? 0) + 1);
         }
   const errors = [];
-  if (faint) errors.push(`${faint} half-transparent px`);
+  if (faint && !soft) errors.push(`${faint} half-transparent px, without iso.soft`);
+  if (!faint && soft) errors.push("iso.soft, but nothing is translucent");
   if (wrong.size) errors.push(`${wrong.size} colours outside the game's palette: ${[...wrong].slice(0, 5).map(([c, n]) => `${c} (${n} px)`).join(", ")}`);
-  return errors;
-}
-
-/** What an effect draws under the specs that go beyond the game's present rules. The long ones are looked at three times a second. */
-function specs(fx, r) {
-  const errors = [], { iso, meta } = fx.mod, all = (q) => q.layers.flatMap((l) => q.dirs.flatMap((d) => q.frames[l][d])), some = (list, test) => list.some((f) => { for (let i = 3; i < f.length; i += 4) if (test(f[i])) return true; });
-  const lit = renderIso(fx, { layers: true, seed: 1, spec: { light: true } }), mine = all(r), same = all(lit);
-  if (mine.length !== same.length || mine.some((f, i) => Buffer.compare(Buffer.from(f.buffer), Buffer.from(same[i].buffer)))) errors.push("--light changes the layers themselves");
-  if (lit.light.frames[r.dirs[0]].some((f) => !some([f], (a) => a > 8))) errors.push("--light: a frame has no light");
-  const long = { layers: true, fps: 3 }, hard = renderIso(fx, { ...long, spec: { long: true } }), soft = renderIso(fx, { ...long, spec: { long: true, alpha: true, light: true, line: iso.line ? 2 : 1 } });
-  errors.push(...drawnForTheGame(hard).map((e) => `--duration source: ${e}`));
-  if (!some(all(soft), (a) => a && a < 255)) errors.push("--alpha: nothing is translucent");
-  for (const q of [hard, soft]) if (q.spill) errors.push(`--duration source: ${q.spill} px fall outside iso.size`);
-  if (!meta.loop && soft.n > Math.ceil(iso.long * 3 - 1e-6)) errors.push("--duration source: still draws at the end");
   return errors;
 }
 
@@ -193,7 +226,7 @@ function reaches(fx, r) {
   const own = fx.mod.meta.options?.radius, errors = [];
   if (!own) return errors;
   for (const n of [own, own * 0.6, own * 1.5]) {
-    const q = n === own ? r : renderIso(fx, { layers: true, options: { radius: n } }), want = cells(n), x = [0, 0], y = [0, 0];
+    const q = n === own ? r : renderIso(fx, { options: { radius: n } }), want = cells(n), x = [0, 0], y = [0, 0];
     if (q.spill) errors.push(`radius ${n.toFixed(1)}: ${q.spill} px fall outside iso.size`);
     if (!near(q.radius, n, 1e-9)) errors.push(`radius ${n.toFixed(1)}: the sheet says ${q.radius}`);
     for (const f of q.frames.ground.omni)
@@ -210,20 +243,11 @@ function reaches(fx, r) {
 
 // ---- the side view, pixel for pixel, against another version of this repository
 async function sideView(base) {
-  const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8" }).trim(), sha = git("rev-parse", `${base}^{commit}`);
-  // a commit never changes, so its fingerprints are kept
-  const kept = join(ROOT, ".look", "log", `side-${sha.slice(0, 12)}.json`), here = fingerprints(ROOT);
+  const sha = commitOf(base), kept = join(ROOT, ".look", "log", `side-${sha.slice(0, 12)}.json`), here = fingerprints(ROOT);
   let old;
   if (existsSync(kept)) old = JSON.parse(readFileSync(kept, "utf8"));
   else {
-    const dir = mkdtempSync(join(tmpdir(), "pixelfx-base-"));
-    try {
-      git("archive", "-o", join(dir, "base.tar"), sha, "src", "tools", "package.json");
-      execFileSync("tar", ["-xf", "base.tar"], { cwd: dir });
-      old = await fingerprints(dir);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    old = await fingerprints(unpacked(base));
     mkdirSync(join(ROOT, ".look", "log"), { recursive: true });
     writeFileSync(kept, JSON.stringify(old));
   }

@@ -84,5 +84,24 @@ export function create(o, view) {
       }
     }, { ink: INK });
   };
-  return { update: (dt) => { t += dt; }, back: (p) => smear(p, true), front: (p) => smear(p, false) };
+  return {
+    update: (dt) => { t += dt; },
+    back: (p) => smear(p, true),
+    front: (p) => smear(p, false),
+    light(p) {
+      const f = Math.round(t / F), cold = hex("#3d76b8");
+      if (f > 4) return;
+      // cold light along the edge, strongest where the blade is; warm where it stops
+      if (f < KEYS.length) for (let i = 0, [tail, head] = KEYS[f]; i < 8; i++) {
+        const u = (i + 0.5) / 8;
+        p.stand(at(R - W * 0.3, a0 + span * (tail + (head - tail) * u))).glow(0, 0, 20 + 12 * u, cold, [0.62, 0.55, 0.32, 0.16][f] * (0.35 + 0.65 * u));
+      }
+      const e = at(R - W * 0.25, a1 - 0.04);
+      if (f > 0) p.stand(e).glow(0, 0, 26, S[2], [0, 0.6, 0.36, 0.16, 0.06][f]);
+      if (f > 0) for (const s of sparks) {
+        const w = thrown(s.at, s.v, t - F * 0.75, 900);
+        if (f <= s.last && !w.down) p.stand(w.at).glow(0, 0, 8, S[2], 0.5);
+      }
+    },
+  };
 }

@@ -55,5 +55,21 @@ export function create(o, view) {
       }
     });
   };
-  return { update: (dt) => { t += dt; }, back: (p) => layer(p, true), front: (p) => layer(p, false) };
+  return {
+    update: (dt) => { t += dt; },
+    back: (p) => layer(p, true),
+    front: (p) => layer(p, false),
+    light(p) {
+      const f = Math.round(t / F), spot = at(0, HIT, R + 3), steel = hex("#78aee6");
+      if (f > 4) return;
+      // the plate gives off a cold light, the place where it was struck a warm one
+      for (const u of [-0.7, 0, 0.7]) p.stand(at(u, o.low + tall * 0.5)).glow(0, 0, 34, steel, [0.5, 0.34, 0.2, 0.09, 0][f]);
+      p.stand(spot).glow(0, 0, 52, S[1], [0.6, 0.5, 0.28, 0.12, 0.04][f]);
+      p.glow(0, 0, 18, S[3], [0.4, 0.14, 0.06, 0, 0][f]);
+      for (const s of sparks) {
+        const w = thrown(spot, s.v, t - F * 0.4, 1000);
+        if (f > 0 && f <= s.last && !w.down) p.stand(w.at).glow(0, 0, 8, S[2], 0.5);
+      }
+    },
+  };
 }

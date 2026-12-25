@@ -1,65 +1,76 @@
 // Healing that reaches one ally of Wildgrave's cleric: light opens at the feet, a hoop of it rises round the body and plus
-// signs climb after it. The side view's rising rings, pluses and glints, split round the body. Gold, like heal-aoe.
+// signs climb after it. The side view's rising rings, pluses and glints, split round the body. Gold, like heal-aoe. The hoop
+// is up in half a second; what stays is a warm pool at the feet, the last signs and dew drifting up out of it.
 
-import { hex, Rng, clamp, ease, TAU } from "../../core/index.js";
+import { hex, mix, Rng, clamp, ease, smooth, TAU } from "../../core/index.js";
 import { meta as side } from "../../fx/holy/heal.js";
-import { HOLY, brokenHoop, burst, inked, plus, splinter } from "../_lib.js";
+import { HOLY, brokenHoop, burst, inked, offBody, plus, shining, veil } from "../_lib.js";
 
-export const meta = { ...side, duration: 7 / 12, fps: 12, options: { palette: HOLY, width: 50, height: 84, seed: 7 } };
-export const iso = { size: (o) => [o.width + 90, o.height + 100], origin: (o) => [o.width / 2 + 45, o.height + 62], dirs: 1, radius: 0, show: { t: 3 / 12 } };
+const F = 1 / 12, END = 1.25;
 
-const F = 1 / 12;
+export const meta = { ...side, duration: END, fps: 12, options: { palette: HOLY, width: 50, height: 84, seed: 7 } };
+export const iso = { size: (o) => [o.width + 90, o.height + 110], origin: (o) => [o.width / 2 + 45, o.height + 72], dirs: 1, radius: 0, soft: true, tail: 7 * F, show: { t: 3 / 12 } };
 
 export function create(o) {
-  const C = o.palette.map(hex), H = o.height, W = o.width / 2, rng = new Rng(o.seed);
-  const signs = Array.from({ length: 13 }, (_, i) => {
-    const g = i * 2.39996 + 0.7, far = Math.sin(g) < 0;
-    return { a: Math.cos(g) * W * rng.range(0.85, 1.3), b: Math.sin(g) * W * rng.range(0.9, 1.2), h: far ? rng.range(0.25, 0.95) * H : rng.range(0.02, 0.32) * H, f0: 1 + (i % 3), rise: rng.range(20, 34), L: [4, 2, 5, 3, 2][i % 5], thick: i % 2 === 0 };
+  const C = o.palette.map(hex), H = o.height, W = o.width / 2, rng = new Rng(o.seed), G = mix(C[1], C[2], 0.5);
+  const signs = Array.from({ length: 20 }, (_, i) => {
+    const g = i * 2.39996 + 0.7, far = Math.sin(g) < 0, late = i > 12;
+    return { a: Math.cos(g) * W * rng.range(0.85, 1.3), b: Math.sin(g) * W * rng.range(0.9, 1.2), h: far ? rng.range(0.25, 0.9) * H : rng.range(0.02, 0.3) * H, t0: late ? rng.range(0.34, 0.6) : F * (1 + (i % 3)), life: rng.range(0.5, 0.66), rise: rng.range(22, 38), L: late ? 1 + (i % 3) : [4, 2, 5, 3, 2][i % 5], thick: !late && i % 2 === 0, sway: rng.range(0, TAU) };
   });
-  const glints = Array.from({ length: 22 }, (_, i) => ({ g: i * 2.39996, d: W * rng.range(0.8, 1.35), h: rng.range(0, 0.8) * H, f0: 1 + (i % 5), len: rng.int(3, 8) }));
+  const dew = Array.from({ length: 34 }, (_, i) => {
+    const g = i * 2.39996, d = W * rng.range(0.8, 1.5);
+    return { a: Math.cos(g) * d, b: Math.sin(g) * d, h: Math.sin(g) < 0 ? rng.range(0, 0.6) * H : 2, t0: rng.range(0.05, 0.6), life: rng.range(0.4, 0.64), rise: rng.range(24, 60), len: rng.int(2, 7), sway: rng.range(0, TAU) };
+  });
   let t = 0;
-  const frame = () => Math.round(t / F);
-  const hoopAt = (f) => H * [0.02, 0.2, 0.46, 0.7, 0.88, 0.98][f];
-  const layer = (p, far) => {
-    const f = frame(), half = far ? "far" : "near";
-    if (f > 6) return;
-    inked(p, (q) => {
-      // the hoop, and a thinner one following it
-      if (f < 6) brokenHoop(q, W * [1.05, 1.2, 1.2, 1.14, 1.06, 0.98][f], [6, 6, 5.5, 4.6, 3.4, 2.2][f], [C[4], C[3], C[2]].map((_, i) => o.palette[4 - i]), { gap: [0, 0, 0.12, 0.3, 0.54, 0.78][f], n: 6, seed: 4 + f, lump: 0.3, at: [0, 0, hoopAt(f)], half });
-      if (f > 1 && f < 6) brokenHoop(q, W * 1.05, 2.6, [o.palette[3], o.palette[2]], { gap: 0.3 + 0.13 * (f - 2), n: 5, seed: 9, at: [0, 0, hoopAt(f - 2)], half });
-    });
-    // light drawn upward after it
-    for (const s of glints) {
-      const age = f - s.f0, b = Math.sin(s.g) * s.d;
-      if (age < 0 || age > 2 || b < 0 !== far) continue;
-      p.stand([Math.cos(s.g) * s.d, b, (far ? s.h : s.h * 0.3) + age * 9]);
-      const L = Math.max(1, s.len - age * 2);
-      p.line(0, 0, 0, L, (v) => (v < 0.4 && age < 2 ? C[4] : v < 0.75 ? C[3] : C[2]));
-    }
-    inked(p, (q) => {
-      for (const s of signs) {
-        const age = f - s.f0, u = age / 3.4;
-        if (age < 0 || s.b < 0 !== far || age > 4) continue;
-        q.stand([s.a, s.b, s.h + s.rise * ease.outCubic(clamp(u))]);
-        if (age === 0) plus(q, 0, 0, Math.max(1, s.L - 1), false, C);
-        else if (age < 4) plus(q, 0, 0, age === 3 ? Math.max(1, s.L - 1) : s.L, s.thick && age < 3, C);
-        else for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) splinter(q, x * (s.L + 1), y * (s.L + 1), Math.atan2(y, x), 2, C[3], C[2]);
-      }
-    });
+  const where = (s) => {
+    const age = t - s.t0, u = age / s.life;
+    return u < -1e-6 || u >= 1 ? null : { u, at: [s.a + Math.sin(age * 4 + s.sway) * 2 * u, s.b, s.h + s.rise * ease.outQuad(clamp(u))], a: Math.min(1, 0.4 + u * 6) * (1 - smooth(0.55, 1, u)) };
   };
+  const hoopAt = (x) => H * 0.98 * (1 - (1 - clamp(x / 0.46)) ** 1.8);
+  // the hoop, and a thinner one following it
+  const hoops = (p, half) => {
+    const k = 1 - smooth(0.24, 0.52, t), late = t - F * 2;
+    if (k > 0) inked(p, (q) => brokenHoop(q, W * (1.05 + 0.17 * Math.sin(clamp(t / 0.46) * 2.4)), 6.2 - 7 * t, [o.palette[4], o.palette[3], o.palette[2]], { gap: 0.9 * smooth(0.12, 0.56, t), n: 6, seed: 4, lump: 0.3, at: [0, 0, hoopAt(t)], half }), { a: k });
+    if (late >= 0 && late < 0.42) inked(p, (q) => brokenHoop(q, W * 1.05, 2.6, [o.palette[3], o.palette[2]], { gap: 0.3 + late, n: 5, seed: 9, at: [0, 0, hoopAt(late)], half }), { a: 0.9 * (1 - smooth(0.1, 0.42, late)) });
+  };
+  const layer = (p, far) => {
+    hoops(p, far ? "far" : "near");
+    for (const s of dew) {
+      const w = where(s);
+      if (!w || s.b < 0 !== far) continue;
+      p.stand(w.at);
+      for (let j = 0, L = Math.max(1, Math.round(s.len * (1 - 0.6 * w.u))); j <= L; j++) p.dot(0, j, j === 0 ? C[4] : j < L * 0.5 ? C[3] : C[2], w.a * (1 - (0.7 * j) / (L + 1)));
+    }
+    for (const s of signs) {
+      const w = where(s);
+      if (w && s.b < 0 === far) inked(p, (q) => plus(q.stand(w.at), 0, 0, Math.max(1, Math.round(s.L * ease.outBack(clamp(0.5 + w.u * 4), 2))), s.thick && w.u > 0.1, C), { a: w.a });
+    }
+  };
+  const dim = () => 1 - smooth(0.45, END - 0.08, t);
   return {
     update: (dt) => { t += dt; },
     ground(p) {
-      const f = frame();
-      if (f > 4) return;
-      inked(p, (q) => {
-        const r = W * [0.95, 1.5, 1.75, 1.85, 1.9][f];
-        // petals of light opening at the feet, then only their outline breaking up
-        if (f < 3) for (const [m, c] of [[1, C[2]], [0.76, C[3]], [0.46, C[4]]]) q.floor().poly(burst(12, (i) => r * m * (i % 2 ? 0.74 : 1) * [1, 1, 0.8][f], [0.5, 0.42, 0.26][f], TAU / 24), c);
-        if (f > 0) brokenHoop(q, r, [0, 5, 4, 3, 2][f], [o.palette[4], o.palette[3], o.palette[2]], { gap: [0, 0, 0.28, 0.54, 0.8][f], n: 8, seed: 3 + f, lump: 0.35 });
-      });
+      const f = Math.round(t / F), k = dim(), r = W * (0.95 + 0.95 * ease.outCubic(clamp(t / 0.3)));
+      if (k <= 0) return;
+      veil(p, r, C[1], (d) => 0.34 * k * (1 - smooth(0.5, 1, d)));
+      veil(p, r * 0.96, C[2], (d, g) => k * 0.42 * smooth(0.25, 1, Math.cos(g * 8 + t * 1.4)) * smooth(0.2, 0.6, d) * (1 - smooth(0.7, 1, d)));
+      // petals of light opening at the feet, then the ring they leave
+      if (f < 4) inked(p, (q) => { for (const [m, c] of [[1, C[2]], [0.76, C[3]], [0.46, C[4]]]) q.floor().poly(burst(12, (i) => r * m * (i % 2 ? 0.74 : 1) * [1, 1, 0.86, 0.8][f], [0.5, 0.42, 0.3, 0.2][f], TAU / 24), c); }, { a: [1, 1, 0.8, 0.35][f] });
+      if (f > 0) inked(p, (q) => brokenHoop(q, r, Math.max(1.6, 5.6 - 8 * t), [o.palette[4], o.palette[3], o.palette[2]], { gap: 0.8 * smooth(0.12, 0.55, t), n: 8, seed: 3, lump: 0.35 }), { a: 1 - smooth(0.25, 0.58, t) });
+      if (t > 0.2) p.hoop(r, C[2], (g) => 0.75 * k * smooth(0.2, 0.5, t) * (0.55 + 0.45 * Math.cos(g * 4 - t * 3)));
     },
     back: (p) => layer(p, true),
     front: (p) => layer(p, false),
+    light(p) {
+      const k = dim(), rise = 1 - smooth(0.3, 0.75, t);
+      shining(p, 0.4, (q) => { this.ground(q); this.back(q.stand()); }, (x, y) => offBody(x, y, W * 1.9, H));
+      p.floor().glow(0, 0, W * 3.6, G, 0.5 * k);
+      p.stand([0, 0, H * 0.45]).glow(0, 0, H * 0.85, G, 0.12 * k + 0.22 * rise);
+      if (rise > 0) p.stand([0, 0, hoopAt(t)]).glow(0, 0, W * 1.7, G, 0.4 * rise);
+      for (const s of [...signs, ...dew]) {
+        const w = where(s);
+        if (w) p.stand(w.at).glow(0, 0, s.L ? 10 + s.L * 3 : 6, C[2], 0.42 * w.a * (s.b < 0 ? 0.6 : 1));
+      }
+    },
   };
 }
