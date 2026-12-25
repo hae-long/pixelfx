@@ -48,6 +48,7 @@ export function viewOf(name = "omni") {
     name, theta, screen: Math.atan2(s * DEPTH, c), squash: Math.hypot(c, s * DEPTH),
     forward: [c, s, 0], right: [clean(-s), c, 0],
     at: (x, y = 0, h = 0) => [x * c - y * s, x * s + y * c, h],
+    spec: SPEC,
   };
 }
 
@@ -87,7 +88,18 @@ function pool(p, x0, y0, x1, y1, r, c, k, dist) {
 export class IsoPainter extends Painter {
   reset() {
     super.reset();
+    this.soft = undefined;
     return this.begin(0, 0, viewOf());
+  }
+  // soft: true, what is half there is drawn half transparent; false, it is dithered and nothing is ever translucent;
+  // undefined, as on the side view (put dithers, blend and disc are translucent)
+  put(sx, sy, c, a = 1) {
+    if (this.soft && a * this.fade < 1) super.blendPx(sx, sy, c, a);
+    else super.put(sx, sy, c, a);
+  }
+  blendPx(sx, sy, c, a) {
+    if (this.soft === false) super.put(sx, sy, c, a);
+    else super.blendPx(sx, sy, c, a);
   }
   /** Put the pivot at (x, y) in frame space, looking in a direction. */
   begin(x, y, view) {
@@ -184,25 +196,36 @@ export function isoPainterFor(frame) {
 export const LAYERS = ["ground", "back", "front", "over"];
 
 /**
- * createFx for the quarter view; createFx(effect, { view: "iso", dir }) comes here. draw(frame, layer) draws one of LAYERS,
- * or all of them. The effect is a module with `meta`, `iso` and create(o, view): see docs/QUARTER_VIEW.md.
+ * What an export may use beyond the game's present rules; all off by default. light: the glow, kept apart from the layers to be
+ * added on top of everything. long: the length of the side view (iso.long, seconds) and what fills it. alpha: translucent
+ * smoke and afterglow in the long drawing, which is dithered without it. line: how many px the thinnest line has, for
+ * effects with iso.line.
  */
-export function createIsoFx(createFx, mod, { view: _, dir, ...o }) {
+export const SPEC = { light: false, alpha: false, long: false, line: 1 };
+/** An effect's meta under a spec. */
+export const metaFor = (mod, spec) => (spec?.long && mod.iso.long ? { ...mod.meta, duration: mod.iso.long } : mod.meta);
+
+/**
+ * createFx for the quarter view; createFx(effect, { view: "iso", dir }) comes here. draw(frame, layer) draws one of LAYERS,
+ * or all of them. The effect is a module with `meta`, `iso` and create(o, view): see docs/QUARTER_VIEW.md. With a spec (see
+ * SPEC), the effect finds it in view.spec, and draw(frame, "light") draws the glow that belongs to no layer.
+ */
+export function createIsoFx(createFx, mod, { view: _, dir, spec, ...o }) {
   if (!mod.iso) throw new Error(`${mod.meta?.name ?? "this effect"} has no quarter-view version: see docs/QUARTER_VIEW.md`);
   if (o.flip || o.angle) throw new Error("the quarter view draws every direction: pass dir, not flip or angle");
-  const view = viewOf(dir);
+  const view = { ...viewOf(dir), spec: { ...SPEC, ...spec } };
   let impl, want;
   const fx = createFx({
-    meta: mod.meta,
+    meta: metaFor(mod, spec),
     create(opts) {
       impl = mod.create(opts, view);
       return {
         update: impl.update && ((dt, op) => impl.update(dt, op)),
         draw(p, t, op) {
-          for (const layer of want ? [want] : LAYERS) {
+          for (const layer of want ? [want] : spec?.light ? [...LAYERS, "light"] : LAYERS) {
             if (!impl[layer]) continue;
             const q = isoPainterFor(p.frame).begin(p.tx, p.ty, view);
-            q.fade = p.fade; q.lightK = p.lightK; q.layer = layer;
+            q.fade = p.fade; q.lightK = spec && !spec.light ? 0 : p.lightK; q.layer = layer; q.soft = spec && !!spec.alpha;
             impl[layer](q, t, op);
           }
         },
@@ -212,7 +235,7 @@ export function createIsoFx(createFx, mod, { view: _, dir, ...o }) {
   const draw = fx.draw;
   fx.view = view;
   fx.draw = (frame, layer) => {
-    if (layer && !LAYERS.includes(layer)) throw new Error(`unknown layer "${layer}": use ${LAYERS.join(", ")}`);
+    if (layer && layer !== "light" && !LAYERS.includes(layer)) throw new Error(`unknown layer "${layer}": use ${LAYERS.join(", ")}`);
     want = layer;
     draw(frame, "front");
   };

@@ -1,8 +1,9 @@
 // Shared by the quarter-view effects: Wildgrave's colours and the way its own effects are drawn. Every pixel is opaque
 // and in the game's palette: no glow, no dither, no fading. Things end by breaking up and shrinking, light comes from the
 // upper left, the near side is the heavier one. Files starting with _ are helpers, not effects.
+// Glow and what is half transparent (puff, veil) come only with a spec that allows them: see SPEC in src/core/iso.js.
 
-import { hex, clamp, cells, rand, project, createFrame, clearFrame, isoPainterFor, TAU } from "../core/index.js";
+import { hex, clamp, cells, rand, noise2, smooth, project, createFrame, clearFrame, isoPainterFor, TAU } from "../core/index.js";
 import { tnoise } from "../fx/status/_lib.js";
 
 // Ramps, dark to bright, picked from the game's common palette (docs/production/ASSET_PIPELINE.md there names its source).
@@ -30,20 +31,43 @@ export const nearness = (g) => 0.5 + 0.5 * Math.sin(g);
 const scratch = new WeakMap();
 /**
  * Draw with a dark edge: what draw(q) paints goes onto p, with ink on the empty pixels under and to the right of it, away
- * from the light. all: ink on every side.
+ * from the light. all: ink on every side; a: how much of it all is there.
  */
-export function inked(p, draw, { ink = INK, all = false } = {}) {
+export function inked(p, draw, { ink = INK, all = false, a = 1 } = {}) {
+  if (a <= 0) return;
   const { w, h, ox, oy } = p.frame;
   let f = scratch.get(p.frame);
   if (!f) scratch.set(p.frame, (f = createFrame(w, h, ox, oy)));
   const q = isoPainterFor(clearFrame(f)).begin(p.X, p.Y, p.view), C = f.color;
+  q.soft = p.soft;
   draw(q);
+  const solid = (i) => C[i] >>> 24 > 127;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (C[i]) p.put(x + ox, y + oy, C[i]);
-      else if ((x && C[i - 1]) || (y && C[i - w]) || (all && ((x < w - 1 && C[i + 1]) || (y < h - 1 && C[i + w])))) p.put(x + ox, y + oy, ink);
+      if (C[i]) p.put(x + ox, y + oy, (C[i] | 0xff000000) >>> 0, (a * (C[i] >>> 24)) / 255);
+      else if ((x && solid(i - 1)) || (y && solid(i - w)) || (all && ((x < w - 1 && solid(i + 1)) || (y < h - 1 && solid(i + w))))) p.put(x + ox, y + oy, ink, a);
     }
+}
+
+/** 0 where a body w wide and h tall stands at the pivot, 1 away from it; x and y are the screen's. */
+export const offBody = (x, y, w = 44, h = 80) => smooth(0.72, 1.05, Math.hypot(x / (w * 0.6), (y + h * 0.52) / (h * 0.58)));
+/**
+ * Let what draw(q) paints shine by itself: its colours go to the light, k of them, so that it can be seen in the dark. The
+ * light lies over the bodies, so what is behind one needs keep = offBody, or it would show through.
+ */
+export function shining(p, k, draw, keep = () => 1) {
+  const { w, h, ox, oy } = p.frame;
+  let f = scratch.get(p.frame);
+  if (!f) scratch.set(p.frame, (f = createFrame(w, h, ox, oy)));
+  const q = isoPainterFor(clearFrame(f)).begin(p.X, p.Y, p.view);
+  q.soft = p.soft;
+  draw(q);
+  for (let i = 0; i < f.color.length; i++) {
+    if (!f.color[i]) continue;
+    const x = (i % w) + ox, y = Math.floor(i / w) + oy;
+    p.add(x, y, f.color[i], (k * keep(x - p.X, y - p.Y) * (f.color[i] >>> 24)) / 255);
+  }
 }
 
 /** Where something thrown is after t seconds: at and v are world [a, b, h], g pulls down (px/s²). It stays where it lands. */
@@ -112,6 +136,46 @@ export function billow(p, x, y, r, cols, { seed = 0, thin = 0 } = {}) {
   for (const [a, b, q] of lumps) if (q > 0.7) p.ellipse(a, b, q, q * 0.88, C[0]);
   for (const [a, b, q] of lumps) if (q > 1.4) p.ellipse(a - q * 0.08, b - q * 0.12, q * 0.88, q * 0.74, C[1]);
   for (const [a, b, q] of lumps) if (q > 2.6 && b < y - r * 0.05) p.ellipse(a - q * 0.3, b - q * 0.4, q * 0.46, q * 0.2, C[2]);
+}
+
+/**
+ * A ball of smoke, dust or fire you can see through, radius r: an edge torn by noise, thinner towards it, shaded in the
+ * steps of cols (dark to bright) and lit from the upper left. a: how thick it is; flat squashes it, as for dust on the ground.
+ */
+export function puff(p, x, y, r, cols, { a = 1, seed = 0, flat = 1, rough = 0.75 } = {}) {
+  if (r < 1 || a <= 0.01) return;
+  const C = cols.map(hex), f = 2.6 / r;
+  p.shade(x - r, y - r * flat, x + r, y + r * flat, (px, py, o) => {
+    const u = (px - x) / r, v = (py - y) / (r * flat), d = u * u + v * v;
+    if (d > 1) return;
+    const n = noise2((px - x) * f + seed * 7.3, (py - y) * f - seed * 3.1, seed) * 0.65 + noise2((px - x) * f * 2.3, (py - y) * f * 2.3 + seed, seed + 9) * 0.35;
+    const thick = 1 - Math.sqrt(d) + n * rough * 0.5;
+    if (thick <= 0.04) return;
+    o.c = C[clamp(Math.floor((0.5 - u * 0.42 - v * 0.6 + n * 0.45) * C.length), 0, C.length - 1)];
+    o.a = a * smooth(0.04, 0.5, thick);
+  });
+}
+/** Colour lying on the ground out to r, as thick as a(d) says: d 0 in the middle, 1 at the edge; and the ground angle. */
+export function veil(p, r, c, a) {
+  if (r < 1) return;
+  const C = hex(c);
+  p.floor().shade(-r, -r, r, r, (x, y, o) => {
+    const d = Math.hypot(x, y) / r;
+    if (d > 1) return;
+    o.a = a(d, Math.atan2(y, x));
+    if (o.a > 0.01) o.c = C;
+  });
+}
+/** Light lying on the ground out to r, as strong as k(d, angle) says. */
+export function gleam(p, r, c, k) {
+  if (r < 1) return;
+  const C = hex(c);
+  p.floor().shade(-r, -r, r, r, (x, y, o) => {
+    const d = Math.hypot(x, y) / r;
+    if (d > 1) return;
+    o.l = C;
+    o.k = k(d, Math.atan2(y, x));
+  });
 }
 
 /** A tumbling stone of radius r at angle a: flat facets, lit on the upper left. cols: dark, shade, body, light. */

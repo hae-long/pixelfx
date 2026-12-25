@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { join } from "node:path";
-import { TILE, project, viewOf, FACINGS } from "../../src/core/index.js";
+import { TILE, cells, project, viewOf, smooth, FACINGS } from "../../src/core/index.js";
 import { ROOT, canvas } from "./fxlib.mjs";
 
 export const WILDGRAVE = process.env.WILDGRAVE_DIR ?? join(ROOT, "..", "wildgrave");
@@ -103,10 +103,39 @@ export function drawHero(img, [x, y], facing = "down", { hero = "knight", action
   img.paste(part(body, col * W, row * H, W, H), W, H, ox, oy);
   if (hand.front) blade();
 }
+let night;
+/** The game's night, read from its source: what the dark multiplies by, how much of a light is whole, and a hero's light in cells. */
+function nightRules() {
+  if (night) return night;
+  const view = readFileSync(join(WILDGRAVE, "view", "night_view.gd"), "utf8"), lights = readFileSync(join(WILDGRAVE, "view", "night_lights.gd"), "utf8");
+  const dark = view.match(/const COLOR_NIGHT[^=]*= Vector3\(([\d.]+), ([\d.]+), ([\d.]+)\)/), inner = view.match(/const LIGHT_INNER_RATIO[^=]*= ([\d.]+)/), radius = lights.match(/const COMMANDER_RADIUS_CELLS[^=]*= ([\d.]+)/);
+  if (!dark || !inner || !radius) throw new Error("Wildgrave's night has moved: update tools/lib/wildgrave.mjs");
+  return (night = { dark: dark.slice(1).map(Number), inner: +inner[1], radius: +radius[1] });
+}
+/** Darken a picture as the game's night does, but for a hero's light on the ground at (x, y). */
+function darken(img, [x, y]) {
+  const { dark, inner, radius } = nightRules(), r = cells(radius), d = img.data;
+  for (let j = 0, i = 0; j < img.h; j++)
+    for (let k = 0; k < img.w; k++, i += 4) {
+      const lit = 1 - smooth(r * inner, r, Math.hypot(k + 0.5 - x, ((j + 0.5 - y) * TILE[0]) / TILE[1]));
+      for (let c = 0; c < 3; c++) d[i + c] *= dark[c] + (1 - dark[c]) * lit;
+    }
+}
+/** How much of an effect's light shows by day; at night all of it does. A proposal: the game can turn it with its clock. */
+export const DAYLIGHT = 0.65;
+/** Lay a frame of light over a picture as additive blending does: its colour times its alpha on top of what is there. */
+function addLight(img, f, w, h, x, y, k) {
+  for (let j = Math.max(0, -y); j < Math.min(h, img.h - y); j++)
+    for (let i = Math.max(0, -x); i < Math.min(w, img.w - x); i++) {
+      const s = (j * w + i) * 4, d = ((y + j) * img.w + x + i) * 4, a = (f[s + 3] / 255) * k;
+      if (a) for (let c = 0; c < 3; c++) img.data[d + c] += f[s + c] * a;
+    }
+}
 /** Put one frame of a rendered effect round a hero: floor art and what's behind, the body, what's in front. run: how far both have moved, in the world;
  * the view goes with them, as the game's does.
- * target: a hero to stand where the effect is, facing the first one. */
-export function onScene(r, dir, i, { w, h, foot, facing, at = [0, 0, 0], run = [0, 0, 0], grid = true, body = true, pose, target } = {}) {
+ * target: a hero to stand where the effect is, facing the first one. night: the world [a, b] of a hero's light from the feet, to see it at night:
+ * as in the game, the dark covers the ground, what lies on it and the bodies, but not what is drawn over them. The effect's light is added last. */
+export function onScene(r, dir, i, { w, h, foot, facing, at = [0, 0, 0], run = [0, 0, 0], grid = true, body = true, pose, target, night: lamp } = {}) {
   const [ax, ay] = project(...at), [rx, ry] = project(...run).map(Math.round), img = ground(w, h, [foot[0] - rx, foot[1] - ry], grid), x = Math.round(foot[0] + ax) - r.pivot[0], y = Math.round(foot[1] + ay) - r.pivot[1];
   const put = (l) => r.frames[l] && img.paste(r.frames[l][dir][i], r.w, r.h, x, y);
   const away = at[1] < -1e-6, near = at[1] > 1e-6; // the whole effect stands behind the body, or before it
@@ -118,6 +147,8 @@ export function onScene(r, dir, i, { w, h, foot, facing, at = [0, 0, 0], run = [
   if (body) drawHero(img, foot, facing ?? (dir === "omni" ? "down" : facingOf(viewOf(dir))), pose);
   if (near) put("back");
   if (!away) hit();
+  if (lamp) darken(img, project(...lamp).map((v, k) => foot[k] + v));
   if (!away) (put("front"), put("over"), put("all"));
+  if (r.light) addLight(img, r.light.frames[dir][i], r.light.w, r.light.h, x + r.pivot[0] - r.light.pivot[0], y + r.pivot[1] - r.light.pivot[1], lamp ? 1 : DAYLIGHT);
   return img;
 }

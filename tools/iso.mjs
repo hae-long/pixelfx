@@ -3,10 +3,12 @@
 //
 //   node tools/iso.mjs look holy/heal-aoe             .look/holy/heal-aoe/: side view next to quarter view, PNG and GIF
 //   node tools/iso.mjs look melee/sword-slash           and every direction on one picture
+//   node tools/iso.mjs specs holy/heal-aoe            .look/spec-test/: the same effect as the game takes it now, with light, and so on, by day and night
 //   node tools/iso.mjs verify                         the projection, every effect in src/iso, and the side view untouched
 //
 // look: --dirs 1|8|16 (the effect's own number otherwise) --as stand|aim|along --out DIR --zoom N --opts JSON (quarter view) --t S (the moment to show)
 //       --at X,Y,H (where the effect sits, ahead of, to the right of and above the feet) --no-body --no-grid --name NAME
+// specs: --out DIR --quick (no GIFs)
 // verify: --base main (what the side view must still equal) --quick (skip the side view)
 //
 // Sheets for the game come from tools/render.mjs --view iso. The scene is read from the Wildgrave repository.
@@ -18,6 +20,7 @@ import { ROOT, FX_DIR, loadEffect, renderFrames, canvas, upscale, save, writeVid
 import { isoIds, loadIso, renderIso } from "./lib/isolib.mjs";
 import { onScene, hasWildgrave } from "./lib/wildgrave.mjs";
 import { verify } from "./lib/isoverify.mjs";
+import { specs } from "./lib/isospecs.mjs";
 
 const args = process.argv.slice(2), flags = {}, words = [];
 for (let i = 0; i < args.length; i++) {
@@ -113,8 +116,9 @@ if (command === "look" && ids.length) {
   let failed = 0;
   for (const id of isoIds(ids, flags.as)) await look(id).catch((e) => (failed++, console.error(`${id}  FAILED: ${e.stack}`)));
   process.exitCode = failed ? 1 : 0;
-} else if (command === "verify") process.exitCode = await verify({ base: flags.base ?? "main", quick: flags.quick });
+} else if (command === "specs" && ids.length) process.exitCode = await specs(ids, flags.out, flags.quick);
+else if (command === "verify") process.exitCode = await verify({ base: flags.base ?? "main", quick: flags.quick });
 else {
-  console.error("usage: node tools/iso.mjs look <id>... [--dirs 8] | verify");
+  console.error("usage: node tools/iso.mjs look <id>... [--dirs 8] | specs <id>... | verify");
   process.exitCode = 1;
 }

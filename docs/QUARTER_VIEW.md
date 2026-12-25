@@ -56,7 +56,7 @@ export function create(o, view) {
 
 `src/iso/`의 효과들이 본보기입니다. 근거는 `AGENTS.md`의 표에 있는 `feel.md`와 `ASSET_PIPELINE.md`입니다.
 
-- **색:** 모든 픽셀은 불투명하고 게임 팔레트의 색입니다. 빛 번짐, 디더, 반투명을 쓰지 않습니다. 색 묶음은 `src/iso/_lib.js`에서 고르고, 원본의 색이 팔레트에 없으면 짝이 되는 스킬의 색을 씁니다.
+- **색:** 모든 픽셀은 불투명하고 게임 팔레트의 색입니다. 빛 번짐, 디더, 반투명을 쓰지 않습니다. 이 규칙을 넘는 그림은 [규격 옵션](#규격-옵션)으로만 만듭니다. 색 묶음은 `src/iso/_lib.js`에서 고르고, 원본의 색이 팔레트에 없으면 짝이 되는 스킬의 색을 씁니다.
 - **사라짐:** 옅어지지 않고 조각나며 작아집니다.
 - **빛과 무게:** 빛은 왼쪽 위에서 옵니다. 오른쪽과 아래에 어두운 선을 두르고(`inked`), 바닥의 고리는 가까운 쪽이 두껍습니다(`brokenHoop`).
 - **시간:** 초당 12프레임의 칸에 맞춥니다. 원본의 길이를 그대로 쓰지 않고 짝이 되는 스킬의 길이로 줄입니다.
@@ -140,7 +140,32 @@ node tools/render.mjs <id> --view iso --layers --sheet
 - 시트는 방향마다 새 줄에서 시작하고 프레임은 왼쪽에서 오른쪽으로 놓습니다. 폭이 변환 도구의 한도를 넘으면 한 방향이 여러 줄이 됩니다(`lines_per_row`).
 - 기본은 게임과 같은 초당 12프레임입니다.
 - JSON의 `frames`와 `meta.pixelfx`는 원본 pixelfx 시트와 같은 꼴입니다. `meta.wildgrave`는 게임 시트의 필드 이름(`frame_w`, `rows`, `durations_ms`, `pivot`, `loop`, `radius_cells`, `perspective_y`, `layer`)에 `row_angles_deg`, `layers`, `lines_per_row`, `lift_px`를 더한 것입니다.
+- 규격 옵션을 주면 폴더 이름에 옵션이 붙고(`iso-light-alpha-source`), 기본 시트는 그대로 남습니다.
 - 층이 나뉜 시트를 `fx_sheet.py`로 바꿀 때는 `--keep-empty`를 붙입니다. 없으면 층마다 빈 프레임이 따로 잘려 시간이 어긋납니다.
+
+## 규격 옵션
+
+지금 게임의 규칙(불투명, 팔레트 색, 짧은 길이, 1px 선)을 넘는 그림을 비교하려고 둔 것입니다. 게임에 쓸지는 정해지지 않았습니다 `[제안]`. 옵션을 주지 않으면 그림과 JSON이 달라지지 않습니다.
+
+```
+node tools/render.mjs <id> --view iso --layers --sheet --light
+node tools/render.mjs <id> --view iso --layers --sheet --light --alpha --duration source
+node tools/iso.mjs specs <id> <id> ...     판을 낮과 밤에 나란히 놓은 그림을 .look/spec-test/에 씁니다
+```
+
+| 옵션 | 하는 일 | 효과에 필요한 것 |
+|---|---|---|
+| `--light` | 빛을 `<이름>_light` 시트로 따로 냅니다. 칸 크기와 피벗이 다른 층과 다르고, `blend: "add"`입니다. 색 × 알파를 화면에 더합니다 | `light(p)` 층 |
+| `--duration source` | 원본에 가까운 길이로 그립니다 | `iso.long`(초)과 `view.spec.long`일 때의 그림 |
+| `--alpha` | 반투명을 허용합니다. `--duration source`와 함께 씁니다. 없으면 같은 그림이 점으로 흩어지며 사라집니다 | 위와 같음 |
+| `--line N` | 큰 원의 선을 N px로 긋습니다 | `iso.line: true`와 `view.spec.line` |
+
+- `create`는 `view.spec`(`light`, `alpha`, `long`, `line`)을 보고 그림을 고릅니다. `light(p)`는 다른 층과 같은 자리에서 불리고, 빛을 내는 함수(`p.light`, `shade`의 `o.l`)로만 그립니다.
+- 빛 층은 몸과 밤의 어둠보다 위에 더해집니다. 바닥과 몸 뒤의 그림은 어둠에 묻히므로, 스스로 빛나는 선과 불꽃은 `shining`으로 빛 층에도 옅게 넣습니다. 몸 뒤의 것이 몸에 비쳐 보이지 않게 `offBody`로 가립니다.
+- 연기는 모두 `back`에 둡니다. 앞에 두면 몸을 가리고, 밤에는 어둠 위에 회색으로 뜹니다.
+- `_lib.js`의 `puff`(비치는 연기·먼지·불덩이), `veil`(바닥에 깔리는 색), `gleam`(바닥에 깔리는 빛)은 규격 옵션에서만 씁니다.
+- `specs`의 밤은 게임의 밤 규칙(어둠의 색, 불빛의 반경과 모양, 그리는 차례)을 Wildgrave 코드에서 읽어 흉내 냅니다. 빛 층의 세기는 밤에 100%, 낮에 65%입니다 `[제안]`. 불빛의 자리는 `iso.show.lamp`(화면 px)로 정합니다.
+- 검증은 `iso.long`이 있는 효과마다 빛 층이 있는지, 빛 말고는 기본 그림과 같은지, 반투명을 허용할 때만 반투명한지, 길이 안에 끝나는지를 함께 봅니다.
 
 ## 검증
 

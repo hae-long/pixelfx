@@ -70,7 +70,8 @@
 작업마다 이 절을 고칩니다.
 
 - 끝남: 1단계 지침, 2단계 투영 기능과 내보내기, 첫 묶음 7종(사용자 확인을 받음).
-- 기다림: 둘째 묶음에 대한 사용자의 확인. Wildgrave `.asset-work/fx/`의 남은 16종 가운데 11종(`fire/brazier`, `spawn/poof`, `explosions/dirt-explosion`, `explosions/small-explosion`, `impacts/hit-spark`, `impacts/crit-hit`, `impacts/shield-block`, `holy/heal`, `status/stunned`, `status/rage`, `moves/dash-strike`)과 예고의 끝 `arcane/rune-circle-end`를 그렸습니다. 짝, 반경, 반복은 `[제안]`입니다. 확인을 받기 전에는 다음 묶음을 시작하지 않습니다.
+- 기다림: 규격 비교 시험에 대한 사용자의 결정. 지금 효과가 밋밋하다는 의견에 따라 `holy/heal-aoe`, `arcane/rune-circle`, `explosions/small-explosion`, `status/burning`을 A(지금), B(빛 층), C(빛 층 + 반투명 + 원본에 가까운 길이), D(`rune-circle`만, 굵은 선)로 그려 `.look/spec-test/`에 두었습니다. 권한 것은 B를 바탕으로 하고, 스킬과 폭발에만 반투명과 1.5~2초 안의 여운을, 큰 원에만 2px 선을 더하는 안입니다 `[제안]`. 결정 전에는 기본 규격을 바꾸지 않고, 다른 효과를 옮기지 않습니다. 옵션은 `docs/QUARTER_VIEW.md`의 '규격 옵션'에 있습니다.
+- 기다림(위 결정 뒤에 답을 받음): 둘째 묶음에 대한 사용자의 확인. Wildgrave `.asset-work/fx/`의 남은 16종 가운데 11종(`fire/brazier`, `spawn/poof`, `explosions/dirt-explosion`, `explosions/small-explosion`, `impacts/hit-spark`, `impacts/crit-hit`, `impacts/shield-block`, `holy/heal`, `status/stunned`, `status/rage`, `moves/dash-strike`)과 예고의 끝 `arcane/rune-circle-end`를 그렸습니다. 짝, 반경, 반복은 `[제안]`입니다. 확인을 받기 전에는 다음 묶음을 시작하지 않습니다.
 - 만들지 않음: `weather/fireflies`, `melee/thrust`, `projectiles/cannonball`, `nature/root-snare`, `status/slowed`. 게임에 짝이 없거나 쓸 곳이 애매합니다. `thrust`는 암살자의 공격 그림이 정해지면 다시 봅니다.
 - `[보류]` `status/rage`의 색. `berserker.md`의 "붉은 김"이 `feel.md`의 버프 색 규칙과 충돌합니다. 사용자가 정할 때까지 기본값은 회색 김이고, 후보는 `COLORS`에 있습니다.
 - 기다림: `.handoff/wildgrave.md`의 전달. 그 전까지는 게임 쪽 변환 없이 이 저장소의 시트와 비교 이미지로만 검증합니다.

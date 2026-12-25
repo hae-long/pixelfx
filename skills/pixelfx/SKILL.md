@@ -27,6 +27,7 @@ for how to write one: the file goes in `src/iso/<category>/<name>.js`, next to t
 ```
 node tools/iso.mjs look <id>                             # side view and quarter view on the game's trial scene
 node tools/render.mjs <id> --view iso --layers --sheet   # sheets for the game
+node tools/iso.mjs specs <id>                            # with light, translucency, the source's length: a comparison, not the game's rules
 node tools/iso.mjs verify                                # the projection, every quarter-view effect, the side view intact
 ```
 

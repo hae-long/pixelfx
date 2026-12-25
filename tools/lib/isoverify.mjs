@@ -131,7 +131,7 @@ async function effect(id) {
   const errors = [], fx = await loadIso(id), { meta, iso } = fx.mod, dirs = iso.dirs ?? 1;
   if (/Math\.random/.test(readFileSync(fx.file, "utf8"))) errors.push("uses Math.random: use a seeded Rng");
   for (const v of Object.values(stageOf(fx.mod))) if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isInteger)) throw new Error("iso.size and iso.origin must be [x, y] in whole pixels");
-  const unknown = Object.keys(fx.mod.create({ ...meta.options, seed: 1 }, viewOf(dirNames(dirs)[0]))).filter((k) => !["update", ...LAYERS].includes(k));
+  const unknown = Object.keys(fx.mod.create({ ...meta.options, seed: 1 }, viewOf(dirNames(dirs)[0]))).filter((k) => !["update", "light", ...LAYERS].includes(k));
   if (unknown.length) errors.push(`create returns ${unknown}: layers are ${LAYERS.join(", ")}`);
   const r = renderIso(fx, { dirs, layers: true, seed: 1 });
   let spill = r.spill;
@@ -143,6 +143,7 @@ async function effect(id) {
     if (json.frames.length !== r.dirs.length * r.n || m.frame_w !== r.w || m.pivot.x !== r.pivot[0] || m.durations_ms.length !== r.n) errors.push(`${l}: the sheet doesn't match the others`);
   }
   if (id !== "_calibrate") errors.push(...drawnForTheGame(r), ...reaches(fx, r));
+  if (iso.long) errors.push(...specs(fx, r));
   // a loop's last step is like its others
   if (meta.loop && r.n > 2)
     for (const l of r.layers) {
@@ -170,6 +171,20 @@ function drawnForTheGame(r) {
   const errors = [];
   if (faint) errors.push(`${faint} half-transparent px`);
   if (wrong.size) errors.push(`${wrong.size} colours outside the game's palette: ${[...wrong].slice(0, 5).map(([c, n]) => `${c} (${n} px)`).join(", ")}`);
+  return errors;
+}
+
+/** What an effect draws under the specs that go beyond the game's present rules. The long ones are looked at three times a second. */
+function specs(fx, r) {
+  const errors = [], { iso, meta } = fx.mod, all = (q) => q.layers.flatMap((l) => q.dirs.flatMap((d) => q.frames[l][d])), some = (list, test) => list.some((f) => { for (let i = 3; i < f.length; i += 4) if (test(f[i])) return true; });
+  const lit = renderIso(fx, { layers: true, seed: 1, spec: { light: true } }), mine = all(r), same = all(lit);
+  if (mine.length !== same.length || mine.some((f, i) => Buffer.compare(Buffer.from(f.buffer), Buffer.from(same[i].buffer)))) errors.push("--light changes the layers themselves");
+  if (lit.light.frames[r.dirs[0]].some((f) => !some([f], (a) => a > 8))) errors.push("--light: a frame has no light");
+  const long = { layers: true, fps: 3 }, hard = renderIso(fx, { ...long, spec: { long: true } }), soft = renderIso(fx, { ...long, spec: { long: true, alpha: true, light: true, line: iso.line ? 2 : 1 } });
+  errors.push(...drawnForTheGame(hard).map((e) => `--duration source: ${e}`));
+  if (!some(all(soft), (a) => a && a < 255)) errors.push("--alpha: nothing is translucent");
+  for (const q of [hard, soft]) if (q.spill) errors.push(`--duration source: ${q.spill} px fall outside iso.size`);
+  if (!meta.loop && soft.n > Math.ceil(iso.long * 3 - 1e-6)) errors.push("--duration source: still draws at the end");
   return errors;
 }
 
