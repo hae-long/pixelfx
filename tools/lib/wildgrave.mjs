@@ -16,7 +16,10 @@ import { oklab } from "./oklab.mjs";
 export const WILDGRAVE = process.env.WILDGRAVE_DIR ?? join(ROOT, "..", "wildgrave");
 // what draws the heroes, and what it has drawn: it was in quarter_view, beside the trial scene, until that was taken away
 const TRIAL = "tools/quarter_view", DRAWN = existsSync(join(WILDGRAVE, "tools", "heroes")) ? "tools/heroes" : TRIAL, ART = join(WILDGRAVE, DRAWN, "art"), TERRAIN = join(WILDGRAVE, "assets", "art", "terrain");
-export const hasWildgrave = () => existsSync(join(ART, "knight.png"));
+// once the game uses a hero, its sheet and its weapon move from there to the game's own art
+const DRAWINGS = [ART, join(WILDGRAVE, "assets", "art", "units"), join(WILDGRAVE, "assets", "art", "weapons")];
+const drawing = (name) => DRAWINGS.map((d) => join(d, name)).find((f) => existsSync(f));
+export const hasWildgrave = () => !!drawing("knight.png");
 
 /** A file of Wildgrave's that may be gone by now: as it is, or as it last was in its history; null if it isn't there either. */
 function was(path) {
@@ -54,7 +57,7 @@ export function decodePNG(buf) {
   for (let i = 0, j = 0; i < out.length; i += 4, j += 3) (out[i] = data[j]), (out[i + 1] = data[j + 1]), (out[i + 2] = data[j + 2]);
   return { w, h, data: out };
 }
-const png = (name) => decodePNG(readFileSync(join(ART, name)));
+const png = (name) => decodePNG(readFileSync(drawing(name)));
 function part(img, x, y, w, h) {
   const out = new Uint8ClampedArray(w * h * 4);
   for (let j = Math.max(0, -y); j < Math.min(h, img.h - y); j++)
@@ -67,7 +70,20 @@ const heroes = {}, WEAPONS = { knight: "sword_plain", ranger: "bow", mage: "staf
 export const HEROES = Object.keys(WEAPONS);
 function heroOf(name) {
   if (!WEAPONS[name]) throw new Error(`unknown hero "${name}": use ${Object.keys(WEAPONS).join(", ")}`);
-  return (heroes[name] ??= { body: png(`${name}.png`), weapon: png(`${WEAPONS[name]}.png`), sheet: JSON.parse(readFileSync(join(ART, `${name}.json`), "utf8")) });
+  if (heroes[name]) return heroes[name];
+  const sheet = JSON.parse(readFileSync(drawing(`${name}.json`), "utf8")), body = png(`${name}.png`);
+  if (sheet.player_color) dress(body);
+  return (heroes[name] = { body, weapon: png(`${WEAPONS[name]}.png`), sheet });
+}
+/** Put the first player's colours where a sheet has only marked their place, as the game does (view/unit_sheet.gd). */
+function dress(img) {
+  const units = readFileSync(join(WILDGRAVE, "view", "unit_sheet.gd"), "utf8"), colors = (m) => [...(m?.[1] ?? "").matchAll(/#([0-9a-f]{6})/gi)].map((c) => parseInt(c[1], 16));
+  const marks = colors(units.match(/const KEY_COLORS[^=]*= \[([^\n]*)\]/)), worn = colors(units.match(/const PLAYER_COLORS[^=]*= \{\s*1: \[([^\n]*)\]/)), d = img.data;
+  if (marks.length !== 3 || worn.length !== 3) throw new Error("Wildgrave's players' colours have moved: update tools/lib/wildgrave.mjs");
+  for (let i = 0; i < d.length; i += 4) {
+    const c = d[i + 3] ? worn[marks.indexOf((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])] : undefined;
+    if (c !== undefined) (d[i] = c >> 16), (d[i + 1] = (c >> 8) & 255), (d[i + 2] = c & 255);
+  }
 }
 /**
  * The game's own numbers, read from its source: the side of a cell on the screen, the pitch its heroes are drawn at, the facings a
