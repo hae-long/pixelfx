@@ -10,7 +10,7 @@ import { SMOKE, STEEL, brokenHoop, inked, puff, splinter } from "../_lib.js";
 const F = 1 / 12, END = 1.5;
 
 export const meta = { ...side, duration: END, fps: 12, options: { palette: SMOKE, glint: STEEL, height: 86, seed: 4 } };
-export const iso = { size: (o) => [230, o.height + 130], origin: (o) => [115, o.height + 78], dirs: 1, radius: 0, soft: true, tail: 6 * F, show: { t: 1 / 12, hero: "assassin" } };
+export const iso = { ramps: { palette: "stuff" }, size: (o) => [230, o.height + 130], origin: (o) => [115, o.height + 78], dirs: 1, radius: 0, soft: true, tail: 6 * F, show: { t: 1 / 12, hero: "assassin" } };
 
 export function create(o) {
   const G = o.glint.map(hex), S = o.palette.map(hex), H = o.height, rng = new Rng(o.seed);

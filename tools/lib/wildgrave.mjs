@@ -8,6 +8,7 @@ import { TILE, cells, project, viewOf, smooth, FACINGS } from "../../src/core/in
 import { ROOT, canvas } from "./fxlib.mjs";
 import { DAYLIGHT } from "./isolib.mjs";
 import { lay as layLight } from "./light.mjs";
+import { oklab } from "./oklab.mjs";
 
 export const WILDGRAVE = process.env.WILDGRAVE_DIR ?? join(ROOT, "..", "wildgrave");
 const TRIAL = join(WILDGRAVE, "tools", "quarter_view"), ART = join(TRIAL, "art");
@@ -45,6 +46,7 @@ function part(img, x, y, w, h) {
 
 let floor;
 const heroes = {}, WEAPONS = { knight: "sword_plain", ranger: "bow", mage: "staff", cleric: "mace", engineer: "hammer", berserker: "greatsword", lord: "scepter", assassin: "dagger" };
+export const HEROES = Object.keys(WEAPONS);
 function heroOf(name) {
   if (!WEAPONS[name]) throw new Error(`unknown hero "${name}": use ${Object.keys(WEAPONS).join(", ")}`);
   return (heroes[name] ??= { body: png(`${name}.png`), weapon: png(`${WEAPONS[name]}.png`), sheet: JSON.parse(readFileSync(join(ART, `${name}.json`), "utf8")) });
@@ -63,6 +65,34 @@ export function gamePalette() {
   const colors = [...(list?.[1] ?? "").matchAll(/"(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase());
   if (colors.length < 40) throw new Error("Wildgrave's palette has moved: update tools/lib/wildgrave.mjs");
   return new Set(colors);
+}
+
+/**
+ * The game's rules for colours, read from its documents and its source: what is taken (the red that shows an enemy's reach, and
+ * the hues it covers; the white of a hit, and the whitest an effect may get; the players' colours), how many colours an effect
+ * may have, and how bright, or else how strong, the 95th hundredth of its pixels must be (OKLab).
+ */
+export function colorRules() {
+  const doc = readFileSync(join(WILDGRAVE, "docs", "production", "ASSET_PIPELINE.md"), "utf8"), units = readFileSync(join(WILDGRAVE, "view", "unit_sheet.gd"), "utf8").match(/const PLAYER_COLORS[^=]*= \{([\s\S]*?)\n\}/);
+  const row = (name) => doc.split("\n").find((l) => l.startsWith(`| ${name} |`)) ?? "", colors = (s) => [...s.matchAll(/#[0-9a-f]{6}/gi)].map((m) => m[0].toLowerCase());
+  const red = row("적의 예고 빨강"), hue = red.match(/색상각 ([\d.]+)~([\d.]+)°, 진하기 ([\d.]+)/), white = colors(row("피격 흰색")), body = row("스킬 효과의 본체").split("|"), num = (s) => +(s?.match(/[\d.]+/)?.[0] ?? NaN);
+  const rules = { enemy: colors(red).reverse(), hue: hue?.slice(1, 3).map(Number), chroma: +hue?.[3], hit: white.slice(0, 1), whitest: white.slice(1), player: colors(units?.[1] ?? "").reverse(), most: num(body[3]), bright: num(body[4]), strong: num(body[5]) };
+  if (rules.enemy.length < 2 || !hue || rules.whitest.length < 1 || rules.player.length < 3 || ![rules.most, rules.bright, rules.strong].every((v) => v > 0)) throw new Error("Wildgrave's rules for colours have moved: update tools/lib/wildgrave.mjs");
+  return rules;
+}
+/** The n commonest colours of the trial ground, dark to bright; and how bright its brightest hundredth begins (OKLab, 0 .. 1). */
+export function groundColors(n) {
+  return groundCount().slice(0, n).map(([c]) => c).sort((a, b) => oklab(a)[0] - oklab(b)[0]);
+}
+export function groundTop() {
+  const list = groundCount().map(([c, k]) => [oklab(c)[0], k]).sort((a, b) => b[0] - a[0]), all = list.reduce((s, [, k]) => s + k, 0);
+  let sum = 0;
+  return list.find(([, k]) => (sum += k) >= all / 100)[0];
+}
+function groundCount() {
+  const { data } = (floor ??= png("ground.png")), n = new Map();
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 127) { const c = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2]; n.set(c, (n.get(c) ?? 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1]).map(([c, k]) => ["#" + c.toString(16).padStart(6, "0"), k]);
 }
 
 // the middle of a cell in the open, on ground.png: its cell (0, 0) has its north corner in the middle of the top edge

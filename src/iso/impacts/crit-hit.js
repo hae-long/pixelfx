@@ -4,12 +4,12 @@
 
 import { hex, Rng, rand, TAU } from "../../core/index.js";
 import { meta as side } from "../../fx/impacts/crit-hit.js";
-import { FIRE, INK, STEEL, burst, heading, inked, splinter, thrown } from "../_lib.js";
+import { FIRE, STEEL, burst, heading, inked, splinter, thrown } from "../_lib.js";
 import { SWING } from "./hit-spark.js";
 
 const F = 1 / 12;
 
-export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: FIRE, shards: STEEL, height: 46, size: 1, seed: 5 } };
+export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: FIRE, shards: STEEL, core: "#dce0d8", height: 46, size: 1, seed: 5 } };
 export const iso = { size: (o) => [290 * o.size, 240 * o.size + o.height], origin: (o) => [145 * o.size, Math.round(125 * o.size + o.height * 0.87)], dirs: 8, radius: 0, lift: (o) => o.height, show: { t: 1 / 12, at: [80, 0, 0], target: "assassin", pose: SWING } };
 
 export function create(o, view) {
@@ -46,7 +46,7 @@ export function create(o, view) {
         }
       });
       inked(p, (q) => {
-        if (f === 0) (star(q, 0.9, C[4]), star(q, 0.5, hex("#dce0d8")));
+        if (f === 0) (star(q, 0.9, C[4]), star(q, 0.5, hex(o.core)));
         if (f === 1) (star(q, 1.24, C[0]), star(q, 1.12, C[1]), star(q, 0.92, C[2]), star(q, 0.7, C[3]), star(q, 0.46, C[4]));
         if (f === 2 || f === 3) { // the rays let go of the middle and fly on
           q.aim(at);
@@ -64,7 +64,7 @@ export function create(o, view) {
             const w = thrown(at, s.v, t, 900);
             if (!w.down) splinter(q.stand(w.at), 0, 0, heading(w.v), s.len * (1.3 - 0.2 * f), A, B);
           }
-      }, { ink: INK, all: f === 0 });
+      }, { all: f === 0 });
     },
     light(p) {
       const f = Math.round(t / F);

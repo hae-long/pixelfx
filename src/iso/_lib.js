@@ -45,15 +45,15 @@ export const nearness = (g) => 0.5 + 0.5 * Math.sin(g);
 const scratch = new WeakMap();
 /**
  * Draw with a dark edge: what draw(q) paints goes onto p, with ink on the empty pixels under and to the right of it, away
- * from the light. all: ink on every side; a: how much of it all is there.
+ * from the light, in the effect's option ink or else INK. all: ink on every side; a: how much of it all is there.
  */
-export function inked(p, draw, { ink = INK, all = false, a = 1 } = {}) {
+export function inked(p, draw, { ink = p.ink ?? INK, all = false, a = 1 } = {}) {
   if (a <= 0) return;
   const { w, h, ox, oy } = p.frame;
   let f = scratch.get(p.frame);
   if (!f) scratch.set(p.frame, (f = createFrame(w, h, ox, oy)));
   const q = isoPainterFor(clearFrame(f)).begin(p.X, p.Y, p.view), C = f.color;
-  q.soft = p.soft;
+  q.soft = p.soft; q.ink = p.ink;
   draw(q);
   const solid = (i) => C[i] >>> 24 > 127;
   for (let y = 0; y < h; y++)
@@ -75,7 +75,7 @@ export function shining(p, k, draw, keep = () => 1) {
   let f = scratch.get(p.frame);
   if (!f) scratch.set(p.frame, (f = createFrame(w, h, ox, oy)));
   const q = isoPainterFor(clearFrame(f)).begin(p.X, p.Y, p.view);
-  q.soft = p.soft;
+  q.soft = p.soft; q.ink = p.ink;
   draw(q);
   for (let i = 0; i < f.color.length; i++) {
     if (!f.color[i]) continue;
@@ -209,7 +209,7 @@ export function gem(p, h, w, lean, cols) {
   if (h < 3) return;
   const C = cols.map(hex), hw = w / 2, s = 0.62, tip = [lean, -h], L = [-hw + lean * s, -h * s], R = [hw + lean * s, -h * s], ridge = [-hw * 0.2 + lean * s, -h * s * 0.94], l0 = [-hw * 0.92, -hw * 0.1], r0 = [hw * 0.92, -hw * 0.1], m0 = [-hw * 0.1, hw * 0.28];
   const shape = [l0, L, tip, R, r0, m0];
-  for (const [x, y] of [[1, 0], [0, 1], [-1, 0]]) p.poly(shape.map(([a, b]) => [a + x, b + y]), INK);
+  for (const [x, y] of [[1, 0], [0, 1], [-1, 0]]) p.poly(shape.map(([a, b]) => [a + x, b + y]), p.ink ?? INK);
   p.poly([l0, L, ridge, m0], C[3]);
   p.poly([m0, ridge, R, r0], C[1]);
   p.poly([L, tip, ridge], C[4]);

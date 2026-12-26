@@ -4,9 +4,9 @@
 
 import { cells, hex, Rng, clamp, rand, project } from "../../core/index.js";
 import { meta as side } from "../../fx/melee/sword-slash.js";
-import { FIRE, INK, inked, splinter, thrown, heading } from "../_lib.js";
+import { FIRE, inked, splinter, thrown, heading } from "../_lib.js";
 
-export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: ["#181d30", "#254b85", "#8e9aab", "#dce0d8"], sparks: FIRE, reach: 1.2, seed: 2 } };
+export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: ["#181d30", "#254b85", "#8e9aab", "#dce0d8"], sparks: FIRE, shine: "#3d76b8", reach: 1.2, seed: 2 } };
 const at0 = (o) => Math.ceil(cells(o.reach)) + 50;
 export const iso = {
   size: (o) => [2 * at0(o), 2 * at0(o) + 10], origin: (o) => [at0(o), at0(o) + 40], dirs: 8, radius: (o) => o.reach,
@@ -82,14 +82,14 @@ export function create(o, view) {
         q.poly([[-L, 0], [0, -1.6], [L, 0], [0, 1.6]], C[3]);
         q.poly([[0, -L], [1.6, 0], [0, L], [-1.6, 0]], C[3]);
       }
-    }, { ink: INK });
+    });
   };
   return {
     update: (dt) => { t += dt; },
     back: (p) => smear(p, true),
     front: (p) => smear(p, false),
     light(p) {
-      const f = Math.round(t / F), cold = hex("#3d76b8");
+      const f = Math.round(t / F), cold = hex(o.shine);
       if (f > 4) return;
       // cold light along the edge, strongest where the blade is; warm where it stops
       if (f < KEYS.length) for (let i = 0, [tail, head] = KEYS[f]; i < 8; i++) {

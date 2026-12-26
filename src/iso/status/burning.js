@@ -8,7 +8,7 @@ import { FIRE, cloud, inked, offBody, shining, tongue } from "../_lib.js";
 
 const N = 8, F = 1 / 12, D = N * F;
 
-export const meta = { ...side, duration: D, fps: 12, options: { palette: FIRE, smoke: ["#262d42", "#4a474c", "#736e70"], width: 44, height: 80, seed: 3 } };
+export const meta = { ...side, duration: D, fps: 12, options: { palette: FIRE, smoke: ["#262d42", "#4a474c", "#736e70"], rim: "#4a1420", width: 44, height: 80, seed: 3 } };
 export const iso = { size: (o) => [o.width * 2 + 52, o.height + 100], origin: (o) => [o.width + 26, o.height + 60], dirs: 1, radius: 0.35, show: { lamp: [-130, 40] } };
 
 export function create(o) {
@@ -39,7 +39,7 @@ export function create(o) {
       const u = ((f - s.born + N) % N) / s.life;
       if (u < 1) cloud(p.stand([s.a - 9 * u, -4, H * 1.02 + 34 * u]), 0, 0, s.r * (0.7 + 0.6 * u) * k, o.smoke, { seed: s.seed, thin: Math.max(0, u * 1.3 - 0.45), wide: 0.55 });
     }
-    inked(p, (q) => { for (const s of spots) if (s.b < 0 === far) flame(q, s); }, { ink: hex("#4a1420") });
+    inked(p, (q) => { for (const s of spots) if (s.b < 0 === far) flame(q, s); }, { ink: hex(o.rim) });
     for (const s of sparks) {
       const age = (f - s.born + N) % N, u = age / s.life;
       if (u > 1 || s.b < 0 !== far) continue;

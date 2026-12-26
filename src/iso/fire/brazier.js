@@ -8,7 +8,7 @@ import { FIRE, INK, SMOKE, gleam, inked, puff, shining, tongue } from "../_lib.j
 
 const N = 8, F = 1 / 12, D = N * F;
 
-export const meta = { ...side, duration: D, fps: 12, loop: true, options: { palette: FIRE, iron: ["#181d30", "#262d42", "#37415a", "#6c7c92"], smoke: SMOKE, column: 96, lit: true, seed: 5 } };
+export const meta = { ...side, duration: D, fps: 12, loop: true, options: { palette: FIRE, iron: ["#181d30", "#262d42", "#37415a", "#6c7c92"], smoke: SMOKE, rim: "#4a1420", soot: "#5e3726", coal: "#26181f", column: 96, lit: true, seed: 5 } };
 export const iso = { size: (o) => [130, 150 + o.column], origin: (o) => [70, 125 + o.column], dirs: 1, radius: 0, soft: true, show: { at: [62, 14, 0], hero: "lord" } };
 
 const RIM = 46, BOWL = 21, DEEP = 17; // the rim's height, its radius on the ground plane, how deep the bowl hangs
@@ -44,11 +44,11 @@ export function create(o) {
     }
     for (const x of [-15, -7, 2, 11]) (q.px(x, 6 + Math.round(9 * Math.sqrt(1 - (x / BOWL) ** 2)), I[3]), q.px(x + 1, 7 + Math.round(9 * Math.sqrt(1 - (x / BOWL) ** 2)), I[0]));
   };
-  const rim = (q) => { q.floor([0, 0, RIM]).circle(0, 0, BOWL + 1.5, I[3]); q.floor([0, 0, RIM]).circle(1, 1.5, BOWL, I[1]); q.floor([0, 0, RIM - 1]).circle(0, 0, BOWL - 2, hex(o.lit ? "#4a1420" : "#26181f")); };
+  const rim = (q) => { q.floor([0, 0, RIM]).circle(0, 0, BOWL + 1.5, I[3]); q.floor([0, 0, RIM]).circle(1, 1.5, BOWL, I[1]); q.floor([0, 0, RIM - 1]).circle(0, 0, BOWL - 2, hex(o.lit ? o.rim : o.coal)); };
   const column = (p) => {
     for (let i = BALLS - 1; i >= 0; i--) {
       const u = (i + frame() / N) / BALLS, h = RIM + 34 + u * (o.column + 14), r = 8 + 15 * Math.sqrt(u);
-      puff(p.stand([Math.sin(u * 5 + 0.6) * 6 - 12 * u * u, -6, h]), 0, 0, r, u < 0.12 ? [o.smoke[0], "#5e3726", o.palette[0]] : o.smoke, { a: 0.86 * smooth(-0.04, 0.08, u) * (1 - smooth(0.4, 1, u)), seed: 12 + u * 2.4, rough: 0.9 });
+      puff(p.stand([Math.sin(u * 5 + 0.6) * 6 - 12 * u * u, -6, h]), 0, 0, r, u < 0.12 ? [o.smoke[0], o.soot, o.palette[0]] : o.smoke, { a: 0.86 * smooth(-0.04, 0.08, u) * (1 - smooth(0.4, 1, u)), seed: 12 + u * 2.4, rough: 0.9 });
     }
   };
   const embers = (p, hot) => {
@@ -60,7 +60,7 @@ export function create(o) {
     }
   };
   const fire = (p) => {
-    inked(p, (q) => { for (const s of tongues) tongue(q.stand([s.a, s.b, RIM]), t, D, s, C); }, { ink: hex("#4a1420") });
+    inked(p, (q) => { for (const s of tongues) tongue(q.stand([s.a, s.b, RIM]), t, D, s, C); }, { ink: hex(o.rim) });
     for (const s of sparks) {
       const age = (frame() - s.born + N) % N, u = age / s.life;
       if (u > 1) continue;
@@ -71,7 +71,7 @@ export function create(o) {
   };
   return {
     update: (dt) => { t += dt; },
-    ground(p) { p.floor([2, 2, 0]).circle(0, 0, 19, INK); },
+    ground(p) { p.floor([2, 2, 0]).circle(0, 0, 19, p.ink ?? INK); },
     back(p) {
       if (o.lit) column(p);
       inked(p, (q) => { leg(q, -Math.PI * 0.17); leg(q, -Math.PI * 0.83); });

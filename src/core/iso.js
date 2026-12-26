@@ -5,6 +5,7 @@
 // World: a runs right along the ground, b runs along the ground toward the viewer, h goes up. (0, 0, 0) is the pivot: the
 // feet, or the effect's centre on the floor. One unit along a is one pixel of the 1920 x 1080 screen.
 
+import { hex } from "./color.js";
 import { Painter } from "./painter.js";
 import { Particles, Bits } from "./sim.js";
 
@@ -87,7 +88,7 @@ function pool(p, x0, y0, x1, y1, r, c, k, dist) {
 export class IsoPainter extends Painter {
   reset() {
     super.reset();
-    this.soft = false; this.lamps = null;
+    this.soft = false; this.lamps = null; this.ink = null;
     return this.begin(0, 0, viewOf());
   }
   // soft: what is half there is drawn half transparent instead of dithered. The colours never mix: where two lie over each
@@ -229,7 +230,7 @@ export function createIsoFx(createFx, mod, { view: _, dir, ...o }) {
           for (const layer of want ? [want] : [...LAYERS, "light"]) {
             if (!impl[layer]) continue;
             const q = isoPainterFor(p.frame).begin(p.tx, p.ty, view);
-            q.fade = p.fade; q.lightK = p.lightK; q.layer = layer; q.soft = !!mod.iso.soft; q.lamps = list ?? null;
+            q.fade = p.fade; q.lightK = p.lightK; q.layer = layer; q.soft = !!mod.iso.soft; q.lamps = list ?? null; q.ink = fx.options.ink ? hex(fx.options.ink) : null;
             impl[layer](q, t, op);
           }
         },

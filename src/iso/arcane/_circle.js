@@ -87,7 +87,7 @@ export function runeCircle(o, { now, lap, lit = () => 0, under }) {
   };
   const ground = (p) => {
     // the ground darkens inside the circle, so that the lines stand out on it, smoulders towards the ring, and keeps the trail of each light
-    veil(p, R, "#181d30", (d) => 0.34 * (1 - smooth(0.86, 1, d)));
+    veil(p, R, o.dark, (d) => 0.34 * (1 - smooth(0.86, 1, d)));
     veil(p, R, C[0], (d) => breath() * 0.44 * smooth(0.55, 0.95, d));
     veil(p, R, C[1], (d, g) => (d < 0.78 ? 0 : 0.55 * trail(g, 0.8) ** 1.6));
     under?.(p);

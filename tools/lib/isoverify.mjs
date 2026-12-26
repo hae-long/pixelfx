@@ -9,11 +9,13 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import {
   createFrame, clearFrame, isoPainterFor, viewOf, project, cells, dirNames, GroundParticles, P, Rng, TILE, PITCH, FACINGS, ANGLES, LAYERS, WHITE, TAU, hex,
 } from "../../src/core/index.js";
+import { PALETTES, colorsOf } from "../../src/iso/palettes.js";
 import { ROOT, allIds } from "./fxlib.mjs";
+import { apart, oklab, oklch } from "./oklab.mjs";
 import { ISO_DIR, loadIso, renderIso, isoSheets, megabytes, stageOf } from "./isolib.mjs";
 import { lay } from "./light.mjs";
 import { commitOf, unpacked } from "./base.mjs";
-import { hasWildgrave, sceneNumbers, gamePalette, WILDGRAVE } from "./wildgrave.mjs";
+import { hasWildgrave, sceneNumbers, gamePalette, groundTop, colorRules, WILDGRAVE } from "./wildgrave.mjs";
 
 const near = (a, b, d) => Math.abs(a - b) <= d;
 const deg = (r) => (r * 180) / Math.PI;
@@ -30,11 +32,12 @@ export async function verify({ base, quick }) {
   if (hasWildgrave()) say("numbers match Wildgrave", numbers(), WILDGRAVE);
   else say("numbers match Wildgrave", [`not checked: no Wildgrave at ${WILDGRAVE} (set WILDGRAVE_DIR)`]);
   for (const [what, test] of Object.entries(geometry)) say(what, test());
+  say("palettes keep to the game's rules", palettes(), Object.entries(PALETTES).map(([n]) => `${n} ${colorsOf(n).length}`).join(", "));
   // the effects, each in a thread of its own, on half of the machine's cores
-  const ids = ["_calibrate", ...allIds(ISO_DIR)], left = [...ids], found = {};
+  const ids = ["_calibrate", ...allIds(ISO_DIR)], left = [...ids], found = {}, names = Object.keys(PALETTES);
   const work = async () => {
     for (let id; (id = left.shift()); )
-      found[id] = await new Promise((done) => new Worker(fileURLToPath(import.meta.url), { workerData: { check: id } }).once("message", done).once("error", (e) => done({ errors: [e.message] })));
+      found[id] = await new Promise((done) => new Worker(fileURLToPath(import.meta.url), { workerData: { check: id, palette: names[ids.indexOf(id) % names.length] } }).once("message", done).once("error", (e) => done({ errors: [e.message] })));
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, work));
   for (const id of ids) say(id, found[id].errors, found[id].note);
@@ -149,8 +152,49 @@ const geometry = {
   },
 };
 
+// ---- the palettes of src/iso/palettes.js, against the rules of docs/QUARTER_VIEW.md
+function palettes() {
+  if (!hasWildgrave()) return ["not checked: no Wildgrave"];
+  const errors = [], rules = colorRules(), ground = groundTop(), white = Math.min(...rules.whitest.map((c) => apart(c, rules.hit[0])));
+  for (const [name, pal] of Object.entries(PALETTES)) {
+    const all = colorsOf(name), say = (e) => errors.push(`${name}: ${e}`), L = pal.main.map((c) => oklab(c)[0]);
+    if (all.length > rules.most) say(`${all.length} colours, more than ${rules.most}`);
+    if (!all.every((c) => /^#[0-9a-f]{6}$/.test(c))) say("colours are written #rrggbb, in small letters");
+    if (pal.main.length !== 5) say("main has five steps");
+    for (const [k, ramp] of Object.entries(pal)) if (Array.isArray(ramp) && ramp.some((c, i) => i && oklab(c)[0] <= oklab(ramp[i - 1])[0])) say(`${k} doesn't run from dark to bright`);
+    // brighter than the ground from the middle on, and at the top as bright as the game wants its effects
+    if (L[2] <= ground) say(`the middle of main (${L[2].toFixed(2)}) is no brighter than the ground (${ground.toFixed(2)})`);
+    if (L[4] < rules.bright) say(`main ends at ${L[4].toFixed(2)}, below ${rules.bright}`);
+    const turn = Math.abs(((oklch(pal.main[0])[2] - oklch(pal.main[3])[2] + 540) % 360) - 180);
+    if (turn < 15) say(`the shadow of main has the hue of its light (${turn.toFixed(0)} degrees apart)`);
+    for (const c of all) {
+      const [, C, h] = oklch(c);
+      if (C >= rules.chroma && h >= rules.hue[0] && h <= rules.hue[1]) say(`${c} is the red that shows an enemy's reach`);
+      if (apart(c, rules.hit[0]) < white - 1e-3) say(`${c} is whiter than ${rules.whitest.join(" and ")}`);
+      for (const d of [...rules.enemy, ...rules.player]) if (apart(c, d) < 0.03) say(`${c} can hardly be told from ${d}, which is taken`);
+    }
+  }
+  return errors;
+}
+/** In a palette of its own, an effect has only colours of that palette, and every pixel where it was. */
+function recolored(plain, r, name) {
+  const palette = new Set(colorsOf(name)), used = new Set(), errors = [];
+  let moved = plain.w !== r.w || plain.h !== r.h || plain.n !== r.n ? 1 : 0;
+  if (!moved) for (const l of plain.layers) for (const d of plain.dirs) plain.frames[l][d].forEach((f, k) => {
+    const g = r.frames[l][d][k];
+    for (let i = 0; i < f.length; i += 4) {
+      if (f[i + 3] !== g[i + 3]) moved++;
+      if (g[i + 3]) used.add((g[i] << 16) | (g[i + 1] << 8) | g[i + 2]);
+    }
+  });
+  const wrong = [...used].map((c) => "#" + c.toString(16).padStart(6, "0")).filter((c) => !palette.has(c));
+  if (moved) errors.push(`palette ${name}: ${moved} px are not where they were`);
+  if (wrong.length) errors.push(`palette ${name}: other colours too: ${wrong.slice(0, 5).join(", ")}`);
+  return errors;
+}
+
 // ---- one effect, as it would be exported
-async function effect(id) {
+async function effect(id, palette) {
   const errors = [], fx = await loadIso(id), { meta, iso } = fx.mod, dirs = iso.dirs ?? 1, own = id !== "_calibrate";
   if (/Math\.random/.test(readFileSync(fx.file, "utf8"))) errors.push("uses Math.random: use a seeded Rng");
   for (const v of Object.values(stageOf(fx.mod))) if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isInteger)) throw new Error("iso.size and iso.origin must be [x, y] in whole pixels");
@@ -164,7 +208,7 @@ async function effect(id) {
   const sheets = isoSheets(fx, r), mb = megabytes(sheets);
   errors.push(...packed(r, sheets));
   if (own) {
-    errors.push(...drawnForTheGame(r, iso.soft), ...reaches(fx, r));
+    errors.push(...drawnForTheGame(r, iso.soft), ...reaches(fx, r), ...recolored(r, renderIso(fx, { dirs, seed: 1, palette }), palette));
     if (!r.light) errors.push("has no light");
     if (mb > mostMb(r.radius)) errors.push(`takes ${mb.toFixed(1)} MB, more than ${mostMb(r.radius)}`);
     if (!meta.loop && meta.duration > LONGEST) errors.push(`lasts ${meta.duration} s, more than ${LONGEST}`);
@@ -181,7 +225,7 @@ async function effect(id) {
   const s = r.index.length / 12;
   return { errors, mb, note: `${r.dirs.length} x ${r.n} frames in ${s.toFixed(2)} s, ${r.layers.join(" ")}${r.light ? (r.light.lamps ? " + listed light" : " + light") : ""}, ${mb.toFixed(2)} MB` };
 }
-if (!isMainThread && workerData?.check) parentPort.postMessage(await effect(workerData.check));
+if (!isMainThread && workerData?.check) parentPort.postMessage(await effect(workerData.check, workerData.palette));
 
 /** Put together from its sheet again, every frame is what it was. */
 function packed(r, sheets) {

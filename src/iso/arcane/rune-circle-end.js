@@ -9,7 +9,7 @@ import { F, N, runeCircle } from "./_circle.js";
 
 const LAST = 9; // ten frames: with one loop before them, the 1.5 s the star takes to fall
 
-export const meta = { ...side, name: "Rune Circle End", loop: false, duration: (LAST + 1) * F, fps: 12, options: { palette: FIRE, shadow: ["#181d30", "#0c1020"], radius: 4, inner: 0.5, seed: 8 } };
+export const meta = { ...side, name: "Rune Circle End", loop: false, duration: (LAST + 1) * F, fps: 12, options: { palette: FIRE, dark: "#181d30", shadow: ["#181d30", "#0c1020"], radius: 4, inner: 0.5, seed: 8 } };
 export const iso = { ...stage(110), dirs: 1, radius: (o) => o.radius, soft: true, show: { t: 7 / 12 } };
 
 export function create(o) {

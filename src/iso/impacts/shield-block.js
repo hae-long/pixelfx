@@ -8,7 +8,7 @@ import { FIRE, burst, heading, inked, solid, splinter, thrown } from "../_lib.js
 
 const F = 1 / 12, ARC = 0.92; // half the angle the shield covers, in radians
 
-export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: ["#262d42", "#505e78", "#8e9aab", "#b8c1c7", "#dce0d8"], sparks: FIRE, away: 34, low: 14, high: 78, seed: 6 } };
+export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: ["#262d42", "#505e78", "#8e9aab", "#b8c1c7", "#dce0d8"], sparks: FIRE, shine: "#78aee6", away: 34, low: 14, high: 78, seed: 6 } };
 export const iso = { size: (o) => [o.away * 2 + 150, o.high + 150], origin: (o) => [o.away + 75, o.high + 82], dirs: 8, radius: 0, lift: 46, show: { t: 1 / 12 } };
 
 export function create(o, view) {
@@ -60,7 +60,7 @@ export function create(o, view) {
     back: (p) => layer(p, true),
     front: (p) => layer(p, false),
     light(p) {
-      const f = Math.round(t / F), spot = at(0, HIT, R + 3), steel = hex("#78aee6");
+      const f = Math.round(t / F), spot = at(0, HIT, R + 3), steel = hex(o.shine);
       if (f > 4) return;
       // the plate gives off a cold light, the place where it was struck a warm one
       for (const u of [-0.7, 0, 0.7]) p.stand(at(u, o.low + tall * 0.5)).glow(0, 0, 34, steel, [0.5, 0.34, 0.2, 0.09, 0][f]);

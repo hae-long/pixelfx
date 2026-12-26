@@ -10,7 +10,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 import { project, viewOf } from "../../src/core/index.js";
 import { ROOT, canvas, upscale, save } from "./fxlib.mjs";
 import { isoIds, isoSheets, loadIso, megabytes, renderIso } from "./isolib.mjs";
-import { onScene, hasWildgrave, decodePNG } from "./wildgrave.mjs";
+import { onScene, hasWildgrave, decodePNG, HEROES } from "./wildgrave.mjs";
 import { unpacked } from "./base.mjs";
 
 const PAD = 8, HEAD = 18, TITLE = 28, BACK = [17, 18, 26, 255], WHEN = ["day", "night"];
@@ -48,11 +48,13 @@ if (!isMainThread && workerData?.root) {
   parentPort.postMessage(r);
 }
 
-async function one(id, { base, out, quick, options }) {
-  const fx = await loadIso(id), { iso, meta } = fx.mod, show = iso.show ?? {}, name = id.split("/").pop();
-  const now = renderIso(fx, { options }), sheets = isoSheets(fx, now), old = base && (await then(id, unpacked(base)).catch(() => null));
+async function one(id, { base, out, quick, options, palettes = [] }) {
+  const fx = await loadIso(id), { iso, meta } = fx.mod, show = iso.show ?? {}, name = [id.split("/").pop(), ...palettes].join("-");
+  const all = palettes.map((palette) => [palette, renderIso(fx, { options, palette })]), plain = renderIso(fx, { options }), now = all.at(-1)?.[1] ?? plain;
+  const sheets = isoSheets(fx, now), old = base && !all.length && (await then(id, unpacked(base)).catch(() => null));
   if (now.spill) console.error(`${id}  ${now.spill} px fell outside iso.size: grow it`);
-  const list = [...(old ? [["before", old]] : []), ["now", now]], dirs = now.dirs, first = dirs.length === 8 ? "right" : dirs[0];
+  const list = all.length ? [["46 colours", plain], ...all] : [...(old ? [["before", old]] : []), ["now", now]], dirs = now.dirs, first = dirs.length === 8 ? "right" : dirs[0];
+  const hero = palettes.find((n) => HEROES.includes(n)); // whose palette it is, stands there
   // one box for all of them, wherever the direction puts it: the drawing, the hero, and some of the light around them
   const box = [64, 98, 64, 30], at = (d) => viewOf(d).at(...(show.at ?? [0, 0, 0])), run = (d, t) => viewOf(d).at(show.run?.(t) ?? 0);
   for (const [, r] of list) for (const d of dirs) {
@@ -63,19 +65,24 @@ async function one(id, { base, out, quick, options }) {
   const [l, u, rt, dn] = box.map((v) => Math.ceil(v) + 14), w = l + rt, h = u + dn, zoom = w > 300 ? 1 : w > 200 ? 2 : 3, lamp = show.lamp ?? [0, 0];
   const shot = (r, d, step, when) => {
     const t = step / 12, on = step < r.index.length;
-    return onScene(on ? r : { ...r, frames: {}, light: undefined }, d, on ? r.index[step] : 0, { w, h, foot: [l, u], at: at(d), run: run(d, t), pose: { hero: show.hero, ...show.pose?.(t) }, target: show.target, night: when === "night" ? lamp : undefined }).data;
+    return onScene(on ? r : { ...r, frames: {}, light: undefined }, d, on ? r.index[step] : 0, { w, h, foot: [l, u], at: at(d), run: run(d, t), pose: { ...(hero ? { hero } : { hero: show.hero, ...show.pose?.(t) }) }, target: show.target, night: when === "night" ? lamp : undefined }).data;
   };
   const best = Math.round((show.t ?? 1 / 6) * 12), cell = (text, r, d, step, when) => ({ w, h, data: shot(r, d, step, when), text });
   const still = WHEN.flatMap((when) => list.map(([text, r]) => cell(`${text}  ${when}`, r, first, best, when)));
   const made = [save(join(out, `${name}.png`), grid(still, list.length, zoom).png())];
   for (const c of still) c.big = undefined;
+  if (all.length && now.w <= 200 && zoom < 3) { // close up, or its colours are hard to see
+    const [x, y] = project(...at(first)), m = 16, cw = Math.min(w, now.w + m * 2), ch = Math.min(h, now.h + m * 2), x0 = Math.min(w - cw, Math.max(0, Math.round(l + x - now.pivot[0] - m))), y0 = Math.min(h - ch, Math.max(0, Math.round(u + y - now.pivot[1] - m)));
+    const cut = (c) => { const data = new Uint8ClampedArray(cw * ch * 4); for (let j = 0; j < ch; j++) data.set(c.data.subarray(((y0 + j) * w + x0) * 4, ((y0 + j) * w + x0 + cw) * 4), j * cw * 4); return { w: cw, h: ch, data, text: c.text }; };
+    made.push(save(join(out, `${name}_x3.png`), grid(still.map(cut), list.length, 3).png()));
+  }
   save(join(out, "x1", `${name}.png`), grid(still, list.length, 1).png()); // for the summary
   // how it goes: moments of both at night, and of the new one by day
   const long = Math.max(...list.map(([, r]) => r.index.length)), picks = meta.loop ? [0, 2, 4, 6].filter((s) => s < long) : [0, 1, 2, 4, 6, 9, 13, 18, 23].filter((s) => s < long);
-  const rows = [...list.map(([text, r]) => [text, r, "night"]), ["now", now, "day"]];
+  const rows = [...list.map(([text, r]) => [text, r, "night"]), [list.at(-1)[0], now, "day"]];
   made.push(save(join(out, `${name}_time.png`), grid(rows.flatMap(([text, r, when]) => picks.map((s) => cell(`${text} ${when} ${(s / 12).toFixed(2)}s`, r, first, s, when))), picks.length).png()));
   if (dirs.length > 1) made.push(save(join(out, `${name}_dirs.png`), grid(dirs.map((d) => cell(d, now, d, best, "night")), 4).png()));
-  if (show.variants) { // the choices an effect leaves open
+  if (show.variants && !all.length) { // the choices an effect leaves open
     const all = Object.entries(show.variants).map(([text, opts]) => [text, renderIso(fx, { options: { ...options, ...opts } })]);
     made.push(save(join(out, `${name}_options.png`), grid(WHEN.flatMap((when) => all.map(([text, r]) => cell(`${text}  ${when}`, r, first, best, when))), all.length, 3).png()));
     if (!quick) made.push(await writeGif(join(out, `${name}_options.gif`), Array.from({ length: now.index.length }, (_, s) => grid(WHEN.flatMap((when) => all.map(([text, r]) => cell(`${text}  ${when}`, r, first, s, when))), all.length, 3)), 12));
@@ -100,12 +107,16 @@ async function one(id, { base, out, quick, options }) {
   console.log("  " + made.join("\n  "));
 }
 
-/** Every effect given, each in a process of its own, and all of them on one picture. quick: no GIFs. */
-export async function compare(patterns, { base, out = join(ROOT, ".look", "compare"), quick, options } = {}) {
+/**
+ * Every effect given, each in a process of its own, and all of them on one picture. quick: no GIFs. palettes: names from
+ * src/iso/palettes.js, to see the effect in the common colours and in each of these instead of before and now.
+ */
+export async function compare(patterns, { base, palettes = [], out = join(ROOT, ".look", palettes.length ? "palettes" : "compare"), quick, options } = {}) {
   if (!hasWildgrave()) throw new Error("the trial scene is missing: set WILDGRAVE_DIR to the Wildgrave repository");
   mkdirSync(out, { recursive: true });
   const ids = isoIds(patterns);
-  if (ids.length === 1) { await one(ids[0], { base, out, quick, options }); return 0; }
+  if (ids.length === 1) { await one(ids[0], { base, out, quick, options, palettes }); return 0; }
+  if (palettes.length) throw new Error("one effect at a time with --palette");
   if (base) unpacked(base); // before they all want it
   const left = [...ids];
   let failed = 0;

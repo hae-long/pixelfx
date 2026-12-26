@@ -8,13 +8,13 @@ import { EARTH, FIRE, SMOKE, STEEL, boulder, brokenHoop, burst, heading, inked, 
 
 const F = 1 / 12, END = 1.75;
 
-export const meta = { ...side, duration: END, fps: 12, options: { palette: FIRE, smoke: SMOKE, earth: EARTH, iron: STEEL, radius: 1.5, seed: 9 } };
+export const meta = { ...side, duration: END, fps: 12, options: { palette: FIRE, smoke: SMOKE, earth: EARTH, iron: STEEL, rim: "#4a1420", ash: "#736e70", haze: "#b0775a", radius: 1.5, seed: 9 } };
 export const iso = { ...stage(210, 40), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 1 / 6, at: [96, 30, 0] } };
 
 export function create(o) {
   const C = o.palette.map(hex), E = o.earth.map(hex), I = o.iron.map(hex), S = o.smoke.map(hex), R = cells(o.radius), k = Math.sqrt(o.radius / 1.5), rng = new Rng(o.seed);
   // from white-hot to soot; a puff shows three neighbours of it at a time and slides down as it cools
-  const HEAT = [C[4], C[4], C[3], C[2], C[1], C[0], hex("#4a1420"), S[1], S[0]], ASH = [S[0], S[1], S[2], hex("#736e70")];
+  const HEAT = [C[4], C[4], C[3], C[2], C[1], C[0], hex(o.rim), S[1], S[0]], ASH = [S[0], S[1], S[2], hex(o.ash)];
   const puffs = [
     ...Array.from({ length: 20 }, (_, i) => { const g = i * 2.39996, sp = rng.range(60, 190); return { a: Math.cos(g) * 8, b: Math.sin(g) * 8, h: rng.range(12, 30), va: Math.cos(g) * sp, vb: Math.sin(g) * sp, vh: rng.range(40, 170), r: rng.range(14, 24), cool: rng.range(0.2, 0.4), life: rng.range(0.7, 1.2), t0: 0 }; }),
     ...Array.from({ length: 13 }, (_, i) => ({ a: rng.range(-14, 14), b: rng.range(-14, 4), h: 24 + i * 3, va: rng.range(-26, 26), vb: rng.range(-20, 8), vh: 80 + i * 15, r: rng.range(17, 26), cool: rng.range(0.24, 0.46), life: rng.range(1.05, 1.6), t0: 0.01 * i })),
@@ -70,7 +70,7 @@ export function create(o) {
     for (const d of dust) {
       const u = t / d.life, out = d.far * ease.outCubic(clamp(t / (d.life * 0.8)));
       if (u >= 1 || isNear(d.g) === far) continue;
-      puff(p.stand([Math.cos(d.g) * out, Math.sin(d.g) * out, 5 + 9 * u]), 0, 0, d.r * k * (0.7 + 0.8 * u), [E[2], E[3], hex("#b0775a")], { a: 0.62 * (1 - smooth(0.25, 1, u)), seed: d.s, flat: 0.6 });
+      puff(p.stand([Math.cos(d.g) * out, Math.sin(d.g) * out, 5 + 9 * u]), 0, 0, d.r * k * (0.7 + 0.8 * u), [E[2], E[3], hex(o.haze)], { a: 0.62 * (1 - smooth(0.25, 1, u)), seed: d.s, flat: 0.6 });
     }
   };
   const flying = (p, far) => {
@@ -90,7 +90,7 @@ export function create(o) {
       if (w.at[1] < 0 !== far) continue;
       if (!w.down) { for (let j = 0; j < 4; j++) { const b = thrown(f.at, f.v, Math.max(0, t - j * 0.022)); p.stand(b.at).circle(0, 0, 3.4 - j * 0.6, C[[4, 3, 2, 1][j]], 1 - j * 0.2); } continue; }
       const left = 1 - w.since / f.burns;
-      if (left > 0) inked(p, (q) => tongue(q.stand(w.at), t, 0.8, { ...f, tall: f.tall * k * Math.min(1, left * 1.7), w: f.w * k * Math.min(1, 0.5 + left) }, C, k), { ink: hex("#4a1420") });
+      if (left > 0) inked(p, (q) => tongue(q.stand(w.at), t, 0.8, { ...f, tall: f.tall * k * Math.min(1, left * 1.7), w: f.w * k * Math.min(1, 0.5 + left) }, C, k), { ink: hex(o.rim) });
       // its own thread of smoke
       if (left > -0.3) for (let j = 0; j < 3; j++) { const u = (t * 0.9 + j / 3 + f.n) % 1; puff(p.stand([w.at[0] + 5 * u, w.at[1], f.tall + 34 * u]), 0, 0, 3.5 + 5 * u, ASH.slice(1), { a: 0.4 * (1 - u) * Math.min(1, left + 0.3), seed: j + f.n }); }
     }

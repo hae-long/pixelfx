@@ -8,11 +8,11 @@ import { FROST, STEEL, brokenHoop, gem, gleam, heading, inked, isNear, puff, shi
 
 const F = 1 / 12, BREAK = 4.5 * F, END = 1.6; // the ice stands until BREAK
 
-export const meta = { ...side, duration: END, fps: 12, options: { palette: FROST, radius: 2, seed: 4 } };
+export const meta = { ...side, duration: END, fps: 12, options: { palette: FROST, mist: STEEL.slice(2), radius: 2, seed: 4 } };
 export const iso = { ...stage(100, 36), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 0.25 } };
 
 export function create(o) {
-  const C = o.palette.map(hex), R = cells(o.radius), k = o.radius / 2, rng = new Rng(o.seed);
+  const C = o.palette.map(hex), MIST = o.mist.map(hex), R = cells(o.radius), k = o.radius / 2, rng = new Rng(o.seed);
   const front = (t) => R * (0.3 + 0.7 * ease.outCubic(clamp(t / (F * 3))));
   // three rings of crystals leaning outward: tall by the centre, small at the rim
   const gems = [];
@@ -74,7 +74,7 @@ export function create(o) {
       const u = (t - m.t0) / m.life;
       if (u < 0 || u >= 1 || isNear(m.g) === far) continue;
       const d = R * (m.q - 0.06 * u);
-      puff(p.stand([Math.cos(m.g) * d + m.drift * u, Math.sin(m.g) * d, 4 + 8 * u]), 0, 0, m.r * (0.75 + 0.55 * u) * Math.sqrt(k), [STEEL[2], STEEL[3], STEEL[4]], { a: m.a * smooth(0, 0.14, u) * (1 - smooth(0.3, 1, u)), seed: m.n + u * 0.4, flat: 0.5 });
+      puff(p.stand([Math.cos(m.g) * d + m.drift * u, Math.sin(m.g) * d, 4 + 8 * u]), 0, 0, m.r * (0.75 + 0.55 * u) * Math.sqrt(k), MIST, { a: m.a * smooth(0, 0.14, u) * (1 - smooth(0.3, 1, u)), seed: m.n + u * 0.4, flat: 0.5 });
     }
   };
   const glint = (g) => {
