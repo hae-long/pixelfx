@@ -48,7 +48,7 @@ function card(name, shots, zoom) {
 }
 
 export async function swatches({ out = join(ROOT, ".look", "palettes") } = {}) {
-  if (!hasWildgrave()) throw new Error("the trial scene is missing: set WILDGRAVE_DIR to the Wildgrave repository");
+  if (!hasWildgrave()) throw new Error("the scene is missing: set WILDGRAVE_DIR to the Wildgrave repository");
   const names = Object.keys(PALETTES), shots = await Promise.all(names.map(taste)), small = names.map((n, i) => card(n, shots[i], 1)), made = [];
   names.forEach((n, i) => made.push(save(join(out, `${n}.png`), card(n, shots[i], 2).png())));
   // all on one picture, under the colours they must not be mistaken for

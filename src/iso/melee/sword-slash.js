@@ -9,6 +9,7 @@ import { FIRE, inked, splinter, thrown, heading } from "../_lib.js";
 export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: ["#181d30", "#254b85", "#8e9aab", "#dce0d8"], sparks: FIRE, shine: "#3d76b8", reach: 1.2, seed: 2 } };
 const at0 = (o) => Math.ceil(cells(o.reach)) + 50;
 export const iso = {
+  palette: "knight",
   size: (o) => [2 * at0(o), 2 * at0(o) + 10], origin: (o) => [at0(o), at0(o) + 40], dirs: 8, radius: (o) => o.reach,
   // the knight's own swing, from the tick that hits
   show: { t: 1 / 12, pose: (t) => (t < 0.08 ? { action: "attack", frame: 1 } : t < 0.16 ? { action: "attack", frame: 2 } : t < 0.33 ? { action: "attack", frame: 3 } : undefined) },
@@ -16,9 +17,10 @@ export const iso = {
 
 const F = 1 / 12, DEG = Math.PI / 180;
 const HAND = 46; // the height the swing turns about
-// how steeply the plane of the swing leans. The knight's blade leans about 62 degrees; seen from straight ahead or behind
-// that plane is a line, so there it lies flatter; from the body's right side it stands steeper, to pass over the head
-const LEAN = { down: 35, down_right: 80, right: 74, up_right: 78, up: 35, up_left: 38, left: 34, down_left: 36 };
+// how steeply the plane of the swing leans. The knight's blade leans about 62 degrees, but drawn so the crescent would be a
+// sliver in some directions: it lies flatter where the knight is seen from the front or from behind, and stands steeper
+// where the sword hand is the far or the near one, so that every direction shows the whole of it
+const LEAN = { down: 35, down_right: 112, right: 88, up_right: 98, up: 35, up_left: 60, left: 70, down_left: 60 };
 
 export function create(o, view) {
   const C = o.palette.map(hex), S = o.sparks.map(hex), rng = new Rng(o.seed), lean = (LEAN[view.name] ?? 45) * DEG;

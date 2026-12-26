@@ -10,7 +10,7 @@
 // Options: --gif --mp4 --sheet (transparent PNG + JSON) --all --max N (frames in the contact sheet)
 // --zoom N (contact sheet scale) --scale N (GIF/MP4) --bg dark|ground|sky|light|black|none --seed N --fps N --opts JSON --out DIR
 // --no-actor --loops N (repeat a loop in the GIF/MP4)
-// --view iso: the quarter view (docs/QUARTER_VIEW.md), with --dirs 1|8|16 --as stand|aim|along --palette NAME
+// --view topdown: for Wildgrave's screen (docs/WILDGRAVE_VIEW.md); --view iso: the quarter view it had before. With --dirs 1|8|16 --as stand|aim|along --palette NAME
 //
 // This shows the effect by itself, with the character standing by. tools/act.mjs shows it acted out.
 
@@ -29,8 +29,7 @@ if (!ids.length) {
   process.exit(1);
 }
 
-if (flags.view === "iso") process.exit(await (await import("./lib/isolib.mjs")).renderIsoCommand(ids, flags));
-if (flags.view) throw new Error(`unknown view "${flags.view}": use iso, or nothing for the side view`);
+if (flags.view && flags.view !== "side") process.exit(await (await import("./lib/isolib.mjs")).renderIsoCommand(ids, flags));
 
 const out = flags.out ?? join(ROOT, "records");
 let failed = 0;

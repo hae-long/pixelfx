@@ -7,7 +7,7 @@ import { FIRE, stage } from "../_lib.js";
 import { F, N, runeCircle } from "./_circle.js";
 
 export const meta = { ...side, duration: N * F, fps: 12, options: { palette: FIRE, dark: "#181d30", radius: 4, inner: 0.5, seed: 8 } };
-export const iso = { ...stage(110), dirs: 1, radius: (o) => o.radius, soft: true, show: { t: 1 / 3 } };
+export const iso = { palette: "mage", ...stage(110), dirs: 1, radius: (o) => o.radius, soft: true, show: { t: 1 / 3 } };
 
 export function create(o) {
   let t = 0;

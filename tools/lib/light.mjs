@@ -1,4 +1,4 @@
-// The light of a quarter-view effect laid over a picture, as the game's graphics card does it: added, a sheet stretched with
+// The light of an effect of src/iso laid over a picture, as the game's graphics card does it: added, a sheet stretched with
 // linear filtering, a listed glow from the one soft disc.
 
 /** light as renderIso returns it, frame i of a direction, its pivot at (x, y) of img { w, h, data }; k: how strong. */

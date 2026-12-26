@@ -10,7 +10,7 @@ const F = 1 / 12;
 
 export const SWING = (t) => (t < 0.08 ? { action: "attack", frame: 1 } : t < 0.16 ? { action: "attack", frame: 2 } : t < 0.33 ? { action: "attack", frame: 3 } : undefined);
 export const meta = { ...side, duration: 4 / 12, fps: 12, options: { palette: FIRE, height: 46, size: 1, seed: 3 } };
-export const iso = { size: (o) => [190 * o.size, 180 * o.size + o.height], origin: (o) => [95 * o.size, Math.round(95 * o.size + o.height * 0.87)], dirs: 8, radius: 0, lift: (o) => o.height, show: { t: 1 / 12, at: [80, 0, 0], target: "assassin", pose: SWING } };
+export const iso = { palette: "fire", size: (o) => [190 * o.size, 180 * o.size + o.height], origin: (o) => [95 * o.size, Math.round(95 * o.size + o.height * 0.87)], dirs: 8, radius: 0, lift: (o) => o.height, show: { t: 1 / 12, at: [80, 0, 0], target: "assassin", pose: SWING } };
 
 export function create(o, view) {
   const C = o.palette.map(hex), rng = new Rng(o.seed), k = o.size, at = [0, 0, o.height], long = 0.6 + 0.4 * view.squash; // shorter toward the viewer and away
@@ -53,7 +53,7 @@ export function create(o, view) {
       p.stand(at).glow(0, 0, 46 * k, C[2], [0.7, 0.62, 0.3, 0.1][f]);
       p.glow(0, 0, 18 * k, C[3], [0.6, 0.4, 0.1, 0][f]);
       if (f < 3) { const [a, b] = view.at((f + 1) * 13 * k * long, 0); p.stand([a, b, o.height]).glow(0, 0, 24 * k, C[2], [0.3, 0.5, 0.4][f]); }
-      p.floor().glow(0, 0, 60 * k, C[1], [0.34, 0.3, 0.16, 0.05][f]);
+      p.floor().glow(0, 0, 46 * k, C[1], [0.34, 0.3, 0.16, 0.05][f]);
       for (const s of sparks) if (f > 0 && f <= s.last) p.stand(thrown(at, s.v, t, 900).at).glow(0, 0, 8 * k, C[2], 0.5);
     },
   };

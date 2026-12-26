@@ -9,13 +9,13 @@ import { FIRE, burst, heading, inked, solid, splinter, thrown } from "../_lib.js
 const F = 1 / 12, ARC = 0.92; // half the angle the shield covers, in radians
 
 export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: ["#262d42", "#505e78", "#8e9aab", "#b8c1c7", "#dce0d8"], sparks: FIRE, shine: "#78aee6", away: 34, low: 14, high: 78, seed: 6 } };
-export const iso = { size: (o) => [o.away * 2 + 150, o.high + 150], origin: (o) => [o.away + 75, o.high + 82], dirs: 8, radius: 0, lift: 46, show: { t: 1 / 12 } };
+export const iso = { palette: "knight", size: (o) => [o.away * 2 + 170, o.high + 190], origin: (o) => [o.away + 85, o.high + 97], dirs: 8, radius: 0, lift: 46, show: { t: 1 / 12 } };
 
 export function create(o, view) {
   const C = o.palette.map(hex), S = o.sparks.map(hex), rng = new Rng(o.seed), R = o.away, tall = o.high - o.low, HIT = o.low + tall * 0.62;
   // the shield's outline over its width u -1..1: a level top, a pointed foot
   const top = (u) => o.high - 11 * u * u * u * u, foot = (u) => o.low + tall * 0.62 * Math.pow(Math.abs(u), 1.8);
-  const at = (u, h, r = R) => view.at(Math.cos(u * ARC) * r, Math.sin(u * ARC) * r * 1.02, h);
+  const at = (u, h, r = R) => view.about(Math.cos(u * ARC) * r, Math.sin(u * ARC) * r * 1.02, h);
   const COLS = 24, ROWS = 16, EDGE = 1;
   const tile = (i, j) => { const u0 = (i / COLS) * 2 - 1, u1 = ((i + 1) / COLS) * 2 - 1, h = (u, v) => foot(u) + (top(u) - foot(u)) * v; return { u0, u1, um: (u0 + u1) / 2, v: (j + 0.5) / ROWS, h: (u, dv) => h(u, (j + dv) / ROWS) }; };
   const sparks = Array.from({ length: 16 }, (_, i) => { const g = rng.range(-1.5, 1.5), sp = rng.range(70, 260), [a, b] = view.at(Math.cos(g) * sp, Math.sin(g) * sp); return { v: [a, b, rng.range(-20, 280)], len: rng.range(4, 9), last: 1 + (i % 4) }; });

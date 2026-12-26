@@ -1,5 +1,5 @@
-> **Wildgrave 쿼터뷰용 fork입니다.** 원본은 [patch-gg/pixelfx](https://github.com/patch-gg/pixelfx)이며, 아래 내용은 원본의 설명입니다.
-> 이 fork의 목적과 규칙은 [AGENTS.md](AGENTS.md)에 있습니다.
+> **게임 Wildgrave의 "앞면이 보이는 탑다운" 화면용 fork입니다.** 원본은 [patch-gg/pixelfx](https://github.com/patch-gg/pixelfx)이며, 아래 내용은 원본의 설명입니다.
+> 이 fork의 목적과 규칙은 [AGENTS.md](AGENTS.md)에, 만드는 방법은 [docs/WILDGRAVE_VIEW.md](docs/WILDGRAVE_VIEW.md)에 있습니다.
 
 <p align="center">
   <img src="docs/readme/montage.gif" width="800" alt="A grid of pixel art effects playing at once: a campfire, a burning skull, a waterfall, a plasma ball, a portal, a tornado and more.">

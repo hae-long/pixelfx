@@ -1,15 +1,15 @@
-// Stunned, for Wildgrave's enemies: three stars going round the crown of the head on a ring that lies level, as the ground
-// does. The far ones are smaller and duller and pass behind the near ones. The side view's stars and their trails; its
+// Stunned, for Wildgrave's enemies: three stars going round the crown of the head on a level ring, seen as the head
+// is: from the front and a little above. The far ones are smaller and duller and pass behind the near ones. The side view's stars and their trails; its
 // birds are gone. One layer over the body, where the game puts what hangs over a head. height: the ring's, over the feet.
 
-import { hex, rand, TAU } from "../../core/index.js";
+import { deep, hex, rand, TAU } from "../../core/index.js";
 import { meta as side } from "../../fx/status/stunned.js";
 import { FIRE, inked } from "../_lib.js";
 
 const N = 8, F = 1 / 12, STARS = 3;
 
 export const meta = { ...side, duration: N * F, fps: 12, loop: true, options: { palette: FIRE, height: 99, width: 50, seed: 1 } };
-export const iso = { size: (o) => [o.width + 40, o.height + 50], origin: (o) => [o.width / 2 + 20, o.height + 30], dirs: 1, radius: 0, lift: (o) => o.height };
+export const iso = { palette: "fire", size: (o) => [o.width + 40, o.height + 50], origin: (o) => [o.width / 2 + 20, o.height + 30], dirs: 1, radius: 0, lift: (o) => o.height };
 
 export function create(o) {
   const C = o.palette.map(hex), R = o.width / 2;
@@ -26,7 +26,7 @@ export function create(o) {
     update: (dt) => { t += dt; },
     over(p) {
       const f = Math.round(t / F) % N, turn = (f / N / STARS) * TAU;
-      const pos = (g) => [Math.cos(g) * R, Math.sin(g) * R, o.height + Math.sin(g * 2) * 1.5];
+      const pos = (g) => [Math.cos(g) * R, deep(Math.sin(g) * R), o.height + Math.sin(g * 2) * 1.5];
       // the trails: a line along the ring, thinning out behind each star
       for (let i = 0; i < STARS; i++) {
         const g0 = turn + (i / STARS) * TAU;
@@ -46,7 +46,7 @@ export function create(o) {
     light(p) {
       const turn = ((Math.round(t / F) % N) / N / STARS) * TAU;
       for (let i = 0; i < STARS; i++) {
-        const g = turn + (i / STARS) * TAU, near = Math.sin(g), at = (x) => [Math.cos(x) * R, Math.sin(x) * R, o.height + Math.sin(x * 2) * 1.5];
+        const g = turn + (i / STARS) * TAU, near = Math.sin(g), at = (x) => [Math.cos(x) * R, deep(Math.sin(x) * R), o.height + Math.sin(x * 2) * 1.5];
         p.stand(at(g)).glow(0, 0, 15 + 3 * near, C[2], 0.5 + 0.12 * near);
         p.stand(at(g - 0.6)).glow(0, 0, 9, C[1], 0.24);
       }

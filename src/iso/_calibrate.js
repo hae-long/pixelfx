@@ -1,23 +1,24 @@
-// Not an effect: a test card for the quarter view. Everything on it has a place Wildgrave's scene can confirm: circles of
+// Not an effect: a test card for the projection. Everything on it has a place Wildgrave's scene can confirm: circles of
 // 1 and 2 cells on the ground, an arrow for the direction with a tick on the body's right hand, posts standing round the
 // body, grit thrown evenly all round, a shaft flying ahead at the height of the chest, a mark over the head.
 //
-//   node tools/render.mjs _calibrate --view iso
+//   node tools/render.mjs _calibrate --view topdown
 
 import { cells, GroundParticles, P, Rng, hex, TAU, WHITE } from "../core/index.js";
 
-const R = cells(2), POST = 40, HEAD = 104, CHEST = 44;
+const POST = 40, HEAD = 104, CHEST = 44;
 const NEAR = hex("#f7c53b"), FAR = hex("#a85a28"), BLUE = hex("#78aee6"), DEEP = hex("#254b85"), RED = hex("#e65745"), EDGE = hex("#0c1020");
 
 export const meta = {
-  name: "Quarter-view test card", desc: "Circles, posts, grit and a shaft at known places on the ground, to check the projection.",
+  name: "Projection test card", desc: "Circles, posts, grit and a shaft at known places on the ground, to check the projection.",
   tags: ["test"], size: [320, 260], origin: [160, 160], duration: 1.5, loop: false, fps: 30, bg: "ground", options: { seed: 3 },
 };
 export const iso = { size: [320, 260], origin: [160, 160], dirs: 8, radius: 2 };
 
 export function create(o, view) {
+  const R = cells(2);
   const ps = new GroundParticles({ rng: new Rng(o.seed), gravity: 2 });
-  // the same throw in 32 directions: what lands draws an ellipse twice as wide as it is high
+  // the same throw in 32 directions: what lands draws a circle on the ground
   for (let i = 0; i < 32; i++) {
     const g = (i / 32) * TAU;
     ps.toss(P.GRIT, [0, 0, 0], [Math.cos(g) * 250, Math.sin(g) * 250, 330], 1.3, i % 2 ? NEAR : WHITE, 2);

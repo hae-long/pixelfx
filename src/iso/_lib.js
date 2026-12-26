@@ -1,9 +1,9 @@
-// Shared by the quarter-view effects: Wildgrave's colours and the way its effects are drawn (docs/QUARTER_VIEW.md). Every pixel
-// has a colour of the game's palette; light comes from the upper left, the near side is the heavier one. Every effect has a
+// Shared by the effects drawn for Wildgrave: its colours and the way its effects are drawn (docs/WILDGRAVE_VIEW.md). Every pixel
+// has a colour of a palette (palettes.js); light comes from the upper left, the near side is the heavier one. Every effect has a
 // light of its own, kept apart from the drawing. Only skills, ultimates and explosions (iso.soft) use what is half transparent
 // (puff, veil, an alpha); the others are opaque and end by breaking up and shrinking. Files starting with _ are helpers.
 
-import { hex, clamp, cells, rand, noise2, smooth, project, createFrame, clearFrame, isoPainterFor, TAU } from "../core/index.js";
+import { hex, clamp, camera, cells, rand, noise2, smooth, project, createFrame, clearFrame, isoPainterFor, TAU } from "../core/index.js";
 import { tnoise } from "../fx/status/_lib.js";
 
 // Ramps, dark to bright, picked from the game's common palette (docs/production/ASSET_PIPELINE.md there names its source).
@@ -20,7 +20,7 @@ export const SMOKE = ["#181d30", "#262d42", "#4a474c"]; // black: powder smoke, 
 
 /** size and origin for an effect that reaches o.radius cells: `above` px of room over the ground, a margin all round. */
 export const stage = (above, margin = 24) => {
-  const box = (o) => [Math.ceil(cells(o.radius)) + margin, Math.ceil(cells(o.radius) / 2)];
+  const box = (o) => [Math.ceil(cells(o.radius)) + margin, Math.ceil(cells(o.radius) * camera().depth)];
   return { size: (o) => { const [w, h] = box(o); return [w * 2, h * 2 + above + margin]; }, origin: (o) => { const [w, h] = box(o); return [w, h + above]; } };
 };
 /** How many px the lines of a circle on the ground have: a wide one would look thin with 1. */
@@ -28,14 +28,23 @@ export const lineOf = (radius) => (radius > 2 ? 2 : 1);
 /** A clean circle on the ground, px thick on the screen all the way round. c and a may be functions of the ground angle. */
 export function circleLine(p, r, c, a = 1, px = 1) {
   if (px === 1) return p.hoop(r, c, a);
-  const get = (v, g) => (typeof v === "function" ? v(g) : v);
+  const get = (v, g) => (typeof v === "function" ? v(g) : v), steep = 1 / camera().depth;
   p.floor().shade(-r - 1, -r - 1, r + 1, r + 1, (x, y, o) => {
     const d = Math.hypot(x, y);
-    if (d > r || d < r - px * 2) return;
+    if (d > r || d < r - px * steep) return;
     const g = Math.atan2(y, x);
-    if (r - d > px * Math.hypot(Math.cos(g), Math.sin(g) * 2)) return;
+    if (r - d > px * Math.hypot(Math.cos(g), Math.sin(g) * steep)) return;
     o.c = get(c, g); o.a = get(a, g);
   });
+}
+/**
+ * How thick a line lying on the ground has to be at the ground angle g, for a line 1 thick at the sides: `near` times as
+ * thick on the screen at the near point and `far` times at the far one, whatever the camera does to the ground. flat: how
+ * much its plane is squashed, if it isn't the ground's.
+ */
+export function heavier(g, near, far, flat = camera().depth) {
+  const s = Math.sin(g);
+  return 1 + (s > 0 ? (near / flat - 1) * Math.pow(s, 0.8) : -(far / flat - 1) * s);
 }
 /** The ground angle g is on the near half (toward the viewer). */
 export const isNear = (g) => Math.sin(g) >= 0;
@@ -95,14 +104,15 @@ export const solid = (p, points, c) => p.stand().poly(points.map((at) => project
 export const heading = (v) => { const [x, y] = project(...v); return Math.atan2(y, x); };
 
 /**
- * A ring on the ground, r out to its edge, made of n pieces that thin out to points. w: thickness on the ground at the
- * sides (the near side is drawn thicker); gap 0..1 opens the pieces up; cols: outer edge, body, inner edge; seed varies them.
- * at: its centre, to lift it off the ground; half: "far" or "near" draws only that side of the body.
+ * A ring on the ground, r out to its edge, made of n pieces that thin out to points. w: how thick it is at the sides (on the
+ * screen the near side is half as thick again and the far side half of it, see heavier); gap 0..1 opens the pieces up; cols: outer edge, body, inner edge; seed varies them.
+ * at: its centre, to lift it off the ground; belt: it goes round a body instead of lying on the ground; half: "far" or "near"
+ * draws only that side of the body.
  */
-export function brokenHoop(p, r, w, cols, { gap = 0, n = 9, seed = 0, lump = 0.25, at, half } = {}) {
+export function brokenHoop(p, r, w, cols, { gap = 0, n = 9, seed = 0, lump = 0.25, at, belt, half } = {}) {
   if (r < 2 || w <= 0 || gap >= 1) return;
-  const C = cols.map(hex), W = w * 3;
-  p.floor(at).shade(-r - 1, -r - 1, r + 1, r + 1, (x, y) => {
+  const C = cols.map(hex), W = w * 3, flat = belt ? 0.5 : camera().depth;
+  p[belt ? "belt" : "floor"](at).shade(-r - 1, -r - 1, r + 1, r + 1, (x, y) => {
     const d = Math.hypot(x, y);
     if (d > r || d < r - W || (half && (y < 0 ? "far" : "near") !== half)) return;
     const g = Math.atan2(y, x), f = ((g / TAU + 1 + rand(seed, 3)) % 1) * n, i = Math.floor(f), u = Math.abs(f - i - 0.5) * 2;
@@ -110,7 +120,7 @@ export function brokenHoop(p, r, w, cols, { gap = 0, n = 9, seed = 0, lump = 0.2
     if (u > reach + (gap > 0 ? 0 : 1)) return;
     const taper = gap > 0 ? Math.sqrt(1 - Math.pow(u / Math.max(0.01, reach), 2)) : 1;
     const wave = 1 - lump + lump * Math.sin(g * 5 + seed) * Math.sin(g * 3 + seed * 2.1);
-    const th = w * (0.8 + 1.5 * Math.pow(Math.max(0, Math.sin(g)), 0.8)) * wave * taper, q = (r - d) / Math.max(0.01, th);
+    const th = w * 0.8 * heavier(g, 1.45, 0.5, flat) * wave * taper, q = (r - d) / Math.max(0.01, th);
     if (q > 1) return;
     return C[Math.min(C.length - 1, Math.floor(q * C.length))];
   });

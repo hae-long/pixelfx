@@ -9,7 +9,7 @@ import { DUST, EARTH, FIRE, STONE, boulder, brokenHoop, heading, inked, puff, sh
 const F = 1 / 12, END = 1.6;
 
 export const meta = { ...side, duration: END, fps: 12, options: { palette: FIRE, earth: EARTH, dust: DUST, stone: STONE, radius: 2.5, seed: 5 } };
-export const iso = { ...stage(130, 40), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 1 / 6 } };
+export const iso = { palette: "engineer", ...stage(130, 40), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 1 / 6 } };
 
 export function create(o) {
   const H = o.palette.map(hex), E = o.earth.map(hex), S = o.stone.map(hex), R = cells(o.radius), k = o.radius / 2.5, rng = new Rng(o.seed);

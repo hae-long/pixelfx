@@ -2,7 +2,7 @@
 // squares on ground that smoulders, a wall of light standing on the outer ring, and motes that climb out of it.
 
 import { cells, hex, Rng, clamp, ease, rand, smooth, TAU } from "../../core/index.js";
-import { gleam, inked, isNear, lineOf, shining, veil } from "../_lib.js";
+import { gleam, heavier, inked, isNear, lineOf, shining, veil } from "../_lib.js";
 
 export const N = 8, F = 1 / 12; // a loop of 8 frames: the lights move on by four runes
 const D = N * F, RUNES = 12, TICKS = 24, LIGHTS = 3, THIN = 1.1;
@@ -51,8 +51,8 @@ export function runeCircle(o, { now, lap, lit = () => 0, under }) {
     q.floor().shade(-R - 1, -R - 1, R + 1, R + 1, (x, y) => {
       const d = Math.hypot(x, y);
       if (d > R || d < R - 34 * wide) return;
-      const g = Math.atan2(y, x), s = since(g), hot = s < 0.34 ? 1 - s / 0.34 : 0, near = Math.max(0, Math.sin(g));
-      const w = (3.4 + 5.4 * near + hot * (5 + 6 * near)) * wide, v = (R - d) / w;
+      const g = Math.atan2(y, x), s = since(g), hot = s < 0.34 ? 1 - s / 0.34 : 0;
+      const w = (3.4 * heavier(g, 1.3, 0.5) + hot * 5 * heavier(g, 1.1, 0.5)) * wide, v = (R - d) / w;
       if (v <= 1) return hot > 0.62 ? (v < 0.6 ? C[4] : C[3]) : hot > 0.2 ? (v < 0.5 ? C[4] : v < 0.8 ? C[3] : C[2]) : v < 0.45 ? C[2] : C[1];
     });
     // the band's inner edge and the inner ring, each cut by gaps so they read as strokes, not as a compass's circle
@@ -60,7 +60,7 @@ export function runeCircle(o, { now, lap, lit = () => 0, under }) {
       q.floor().shade(-r - 1, -r - 1, r + 1, r + 1, (x, y) => {
         const d = Math.hypot(x, y);
         if (d > r || d < r - w * 3) return;
-        const g = Math.atan2(y, x), u = Math.abs((((g / TAU) * n + ph + n) % 1) - 0.5) * 2, th = w * (0.8 + 1.5 * Math.max(0, Math.sin(g))) * Math.min(1, (1 - gap - u) / 0.18 + 0.4);
+        const g = Math.atan2(y, x), u = Math.abs((((g / TAU) * n + ph + n) % 1) - 0.5) * 2, th = w * 0.8 * heavier(g, 1.45, 0.5) * Math.min(1, (1 - gap - u) / 0.18 + 0.4);
         if (u > 1 - gap || r - d > th) return;
         return since(g) < 0.14 ? C[4] : r - d < th * 0.5 ? C[2] : C[1];
       });
@@ -69,7 +69,7 @@ export function runeCircle(o, { now, lap, lit = () => 0, under }) {
       for (let j = 0; j < 4; j++) {
         const at = (i) => { const g = -turn / 12 + (k / 12) * TAU + (i / 4) * TAU, r = RI * 0.93; return [Math.cos(g) * r, Math.sin(g) * r]; };
         const [x0, y0] = at(j), [x1, y1] = at(j + 1), near = clamp((y0 + y1) / RI, 0, 1);
-        bar(q.floor(), x0, y0, x1, y1, (2.2 + 2.4 * near) * wide, k ? C[1] : C[2]);
+        bar(q.floor(), x0, y0, x1, y1, 2.2 * heavier(Math.asin(near), 1.1, 1) * wide, k ? C[1] : C[2]);
       }
     q.floor().circle(0, 0, RI * 0.13, C[2]);
     q.floor().circle(0, 0, RI * 0.07, C[4]);

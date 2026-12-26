@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./fxlib.mjs";
 
-/** The last commit whose quarter-view effects are drawn opaque, short and without light, as they were before 2026-12-25. */
-export const PLAIN = "8c7208c";
+/** The last commit drawn for the quarter view alone, in the game's common 46 colours: what the effects were before 2026-12-26. */
+export const QUARTER = "4fbfe5f";
 const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8" }).trim();
 export const commitOf = (name) => git("rev-parse", `${name}^{commit}`);
 

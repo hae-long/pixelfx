@@ -1,6 +1,6 @@
-// Drafts of a palette for every class and element of Wildgrave, to draw a quarter-view effect with instead of the game's
-// common 46 colours (docs/QUARTER_VIEW.md, "직업·속성 팔레트"). An effect names the ramps it uses as options; here every ramp
-// gets its colours. Without a palette nothing changes. `node tools/iso.mjs palettes` shows them, `verify` checks them.
+// A palette for every class and element of Wildgrave, instead of the game's common 46 colours (docs/WILDGRAVE_VIEW.md,
+// "직업·속성 팔레트"). An effect names its own as iso.palette and the ramps it uses as options; here every ramp gets its colours.
+// Without a palette an effect keeps the colours it is written in. `node tools/iso.mjs palettes` shows them, `verify` checks them.
 //
 // ink: the dark edge. main: what the effect is made of, five steps. second: what stands out against it, or goes with it.
 // stuff: smoke, dust, earth, stone. metal: iron and steel, where second isn't. Shadows shift their hue, they aren't just darker.
@@ -18,7 +18,7 @@ export const PALETTES = {
   cleric: { ink: "#2d1626", main: ["#91593d", "#d8a354", "#f3d485", "#efe0a7", "#e8e2c2"], second: ["#7f6d83", "#bca2b0", "#e9d2c6"], stuff: ["#4a373f", "#765c57", "#a28a77"] },
   // powder flash, black smoke and iron
   engineer: { ink: "#181322", main: ["#714229", "#ba6818", "#ed990e", "#ffcf50", "#faeda6"], metal: ["#393d48", "#616a76", "#8e9aa4", "#c8d3d4"], stuff: ["#2d262f", "#583a32", "#8d6046", "#b88b60"] },
-  // blood, a colder red than the enemy's; for a shape on the ground that shows a reach, take second (bone)
+  // blood, a colder red than the enemy's; a shape on the ground that shows a reach is bone (REACH, below)
   berserker: { ink: "#260e21", main: ["#5a1938", "#9c1c4c", "#de3464", "#f9919f", "#f9d5c6"], second: ["#907b71", "#c8b3a1", "#e5dac1"], stuff: ["#3d2c3b", "#6c4b4f", "#9b776a"] },
   // coins and beacons, a deeper gold than the cleric's; the banner's wine
   lord: { ink: "#291022", main: ["#6b412e", "#b8692c", "#efa30f", "#fbd452", "#f9eba5"], second: ["#591a3c", "#8d325c", "#c06580"], stuff: ["#3c3442", "#735d59", "#a58d7a"] },
@@ -28,6 +28,10 @@ export const PALETTES = {
   // cold blue, never the very blue of a player's colour
   frost: { ink: "#0c142d", main: ["#14456d", "#0077ac", "#3bb3de", "#8ce0f1", "#b3f2f2"], second: ["#7d78b0", "#b3b3da", "#d8dceb"], stuff: ["#343d50", "#586b7c", "#8ba3ad"] },
 };
+
+// a shape on the ground that shows a reach takes this ramp instead of main, where main could be taken for an enemy's warning.
+// An effect shows one when it has a radius among its options
+const REACH = { berserker: "second" };
 
 // which ramp an option takes, by its name; all others take main, unless the effect says otherwise (iso.ramps). A palette without that ramp gives its next best one
 const ROLE = {
@@ -48,9 +52,9 @@ export function paletteOf(name) {
  * the shading stays what it was.
  */
 export function paletteOptions(name, { meta, iso }) {
-  const pal = paletteOf(name), out = { ink: pal.ink };
+  const pal = paletteOf(name), main = (meta.options?.radius && REACH[name]) || "main", out = { ink: pal.ink };
   for (const [key, own] of Object.entries(meta.options ?? {})) {
-    const ramp = pal[[iso?.ramps?.[key], ...(ROLE[key] ?? ["main"])].find((r) => pal[r])], all = [pal.ink, ...ramp];
+    const ramp = pal[[iso?.ramps?.[key], ...(ROLE[key] ?? [main]), main].find((r) => pal[r])], all = [pal.ink, ...ramp];
     const near = (c) => all.reduce((best, d) => (Math.abs(luma(hex(d)) - luma(hex(c))) < Math.abs(luma(hex(best)) - luma(hex(c))) ? d : best));
     if (Array.isArray(own) && own.length && own.every(isColor)) out[key] = own.length === ramp.length ? ramp : own.map(near);
     else if (isColor(own)) out[key] = near(own);

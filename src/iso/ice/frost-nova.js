@@ -9,7 +9,7 @@ import { FROST, STEEL, brokenHoop, gem, gleam, heading, inked, isNear, puff, shi
 const F = 1 / 12, BREAK = 4.5 * F, END = 1.6; // the ice stands until BREAK
 
 export const meta = { ...side, duration: END, fps: 12, options: { palette: FROST, mist: STEEL.slice(2), radius: 2, seed: 4 } };
-export const iso = { ...stage(100, 36), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 0.25 } };
+export const iso = { palette: "frost", ...stage(100, 36), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 0.25 } };
 
 export function create(o) {
   const C = o.palette.map(hex), MIST = o.mist.map(hex), R = cells(o.radius), k = o.radius / 2, rng = new Rng(o.seed);

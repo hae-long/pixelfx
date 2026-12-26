@@ -7,62 +7,71 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import {
-  createFrame, clearFrame, isoPainterFor, viewOf, project, cells, dirNames, GroundParticles, P, Rng, TILE, PITCH, FACINGS, ANGLES, LAYERS, WHITE, TAU, hex,
+  createFrame, clearFrame, isoPainterFor, viewOf, project, cells, dirNames, GroundParticles, P, Rng, CAMERAS, PITCH, FACINGS, ANGLES, LAYERS, WHITE, TAU, camera, hex, through,
 } from "../../src/core/index.js";
 import { PALETTES, colorsOf } from "../../src/iso/palettes.js";
 import { ROOT, allIds } from "./fxlib.mjs";
 import { apart, oklab, oklch } from "./oklab.mjs";
-import { ISO_DIR, loadIso, renderIso, isoSheets, megabytes, stageOf } from "./isolib.mjs";
+import { COMMON, ISO_DIR, loadIso, renderIso, isoSheets, megabytes, stageOf } from "./isolib.mjs";
 import { lay } from "./light.mjs";
 import { commitOf, unpacked } from "./base.mjs";
 import { hasWildgrave, sceneNumbers, gamePalette, groundTop, colorRules, WILDGRAVE } from "./wildgrave.mjs";
 
 const near = (a, b, d) => Math.abs(a - b) <= d;
 const deg = (r) => (r * 180) / Math.PI;
-/** The budget of docs/QUARTER_VIEW.md in the graphics card, in MB: for all effects together, and for one that reaches `radius` cells (0: it stays on a body). */
+/** The budget of docs/WILDGRAVE_VIEW.md in the graphics card, in MB: for all effects together, and for one that reaches `radius` cells (0: it stays on a body). */
 const TOTAL_MB = 96, mostMb = (radius) => (radius > 2.5 ? 16 : radius > 0 ? 7 : 5);
 const LONGEST = 2; // seconds a one-shot may last with its afterglow
+const WAYS = 16, SHORT = 1.2, OVER = 1.2; // the directions a radius is measured in, and the px it may miss the edge of the range by
 
-export async function verify({ base, quick }) {
+/** ids: check only these effects; quick: all but the side view; side: only the side view. */
+export async function verify({ base, quick, side, ids: some }) {
   let failed = 0;
   const say = (what, errors, note = "") => {
     if (errors.length) failed++;
     console.log(`${errors.length ? "FAIL" : "ok  "}  ${what}${note ? `: ${note}` : ""}${errors.slice(0, 6).map((e) => `\n        ${e}`).join("")}`);
   };
+  const end = () => (console.log(failed ? `${failed} check(s) failed` : "all good"), failed ? 1 : 0);
+  const beside = async () => { const { errors, note } = await sideView(base); say(`side view equals ${base}`, errors, note); };
+  if (side) return await beside(), end();
+  if (some) return await effects(some, say), end();
   if (hasWildgrave()) say("numbers match Wildgrave", numbers(), WILDGRAVE);
   else say("numbers match Wildgrave", [`not checked: no Wildgrave at ${WILDGRAVE} (set WILDGRAVE_DIR)`]);
-  for (const [what, test] of Object.entries(geometry)) say(what, test());
+  for (const view of Object.keys(CAMERAS)) for (const [what, test] of Object.entries(geometry)) say(`${view}: ${what}`, through(view, test));
   say("palettes keep to the game's rules", palettes(), Object.entries(PALETTES).map(([n]) => `${n} ${colorsOf(n).length}`).join(", "));
-  // the effects, each in a thread of its own, on half of the machine's cores
-  const ids = ["_calibrate", ...allIds(ISO_DIR)], left = [...ids], found = {}, names = Object.keys(PALETTES);
+  const all = await effects(["_calibrate", ...allIds(ISO_DIR)], say);
+  say("all of them fit into the graphics card", all > TOTAL_MB ? [`they take ${all.toFixed(1)} MB`] : [], `${all.toFixed(1)} of ${TOTAL_MB} MB`);
+  if (quick) console.log("--    side view: skipped (--quick)");
+  else await beside();
+  return end();
+}
+/** Checks the effects, each in a thread of its own, on half of the machine's cores. Returns the MB they take. */
+async function effects(ids, say) {
+  const left = [...ids], found = {}, names = Object.keys(PALETTES);
   const work = async () => {
     for (let id; (id = left.shift()); )
       found[id] = await new Promise((done) => new Worker(fileURLToPath(import.meta.url), { workerData: { check: id, palette: names[ids.indexOf(id) % names.length] } }).once("message", done).once("error", (e) => done({ errors: [e.message] })));
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, work));
   for (const id of ids) say(id, found[id].errors, found[id].note);
-  const all = ids.reduce((n, id) => n + (id[0] === "_" ? 0 : found[id].mb ?? 0), 0);
-  say("all of them fit into the graphics card", all > TOTAL_MB ? [`they take ${all.toFixed(1)} MB`] : [], `${all.toFixed(1)} of ${TOTAL_MB} MB`);
-  if (quick) console.log("--    side view: skipped (--quick)");
-  else {
-    const { errors, note } = await sideView(base);
-    say(`side view equals ${base}`, errors, note);
-  }
-  console.log(failed ? `${failed} check(s) failed` : "all good");
-  return failed ? 1 : 0;
+  return ids.reduce((n, id) => n + (id[0] === "_" ? 0 : found[id].mb ?? 0), 0);
 }
 
 function numbers() {
-  const n = sceneNumbers(), errors = [];
-  if (n.half[0] * 2 !== TILE[0] || n.half[1] * 2 !== TILE[1]) errors.push(`tile ${TILE} here, ${n.half.map((v) => v * 2)} there`);
-  if (!near(deg(PITCH), n.pitch, 1e-9)) errors.push(`pitch ${deg(PITCH)} here, ${n.pitch} there`);
-  if (!near(Math.sin(PITCH), TILE[1] / TILE[0], 1e-9)) errors.push("the tile's shape doesn't match the camera's pitch");
-  for (const [what, list] of [["facings", n.facings], ["the knight's rows", n.rows]]) if (list.join() !== FACINGS.join()) errors.push(`${what} there: ${list}`);
-  // a cell's corner lands where to_screen puts it: ((x - y) * half width, (x + y) * half height)
-  for (const [x, y] of [[1, 0], [0, 1], [3.5, -2], [-4, 7.25]]) {
-    const u = cells(1) / Math.SQRT2, s = project((x - y) * u, (x + y) * u), t = [(x - y) * n.half[0], (x + y) * n.half[1]];
-    if (!near(s[0], t[0], 1e-6) || !near(s[1], t[1], 1e-6)) errors.push(`cell ${x}, ${y} lands on ${s} here, ${t} there`);
-  }
+  const n = sceneNumbers(), errors = [], { tile } = CAMERAS.topdown, spots = [[1, 0], [0, 1], [3.5, -2], [-4, 7.25]];
+  if (tile[0] !== n.cell || tile[1] !== n.cell) errors.push(`a cell is ${tile.join(" x ")} px here, ${n.cell} there`);
+  if (!near(deg(PITCH), n.pitch, 1e-9)) errors.push(`the bodies' pitch is ${deg(PITCH)} here, ${n.pitch} there`);
+  if (n.rows.join() !== FACINGS.join()) errors.push(`the knight's rows there: ${n.rows}`);
+  // cell x, y of the map lands where the game puts it: straight right and straight down
+  const put = (view, turn, to) => through(view, () => {
+    for (const [x, y] of spots) {
+      const s = project(...turn(x, y)), t = to(x, y);
+      if (!near(s[0], t[0], 1e-6) || !near(s[1], t[1], 1e-6)) errors.push(`${view}: cell ${x}, ${y} lands on ${s} here, ${t} there`);
+    }
+  });
+  put("topdown", (x, y) => [cells(x), cells(y)], (x, y) => [x * n.cell, y * n.cell]);
+  // the quarter view it had, as long as its history has it: ((x - y) * half width, (x + y) * half height)
+  if (n.half) put("iso", (x, y) => [cells(x - y) / Math.SQRT2, cells(x + y) / Math.SQRT2], (x, y) => [(x - y) * n.half[0], (x + y) * n.half[1]]);
   return errors;
 }
 
@@ -76,13 +85,15 @@ function pixels(draw, dir = "omni") {
 }
 const span = (px, k) => [Math.min(...px.map((q) => q[k])), Math.max(...px.map((q) => q[k])) + 1];
 const geometry = {
-  "a circle of n cells is the ground's ellipse"() {
-    const errors = [];
+  "a circle of n cells reaches n cells, every way"() {
+    const errors = [], { depth, cell } = camera();
     for (const n of [0.35, 1, 2.5, 4]) {
-      const r = cells(n);
+      const r = n * cell;
       for (const [what, px] of [["hoop", pixels((p) => p.hoop(r, WHITE))], ["disc", pixels((p) => p.floor().circle(0, 0, r, WHITE))]]) {
         const [x0, x1] = span(px, 0), [y0, y1] = span(px, 1);
-        if (![[x0, -r], [x1, r], [y0, -r / 2], [y1, r / 2]].every(([v, w]) => near(v, w, 1))) errors.push(`${what} of ${n} cells spans ${[x0, x1, y0, y1]}, not ${r.toFixed(1)} x ${(r / 2).toFixed(1)}`);
+        if (![[x0, -r], [x1, r], [y0, -r * depth], [y1, r * depth]].every(([v, w]) => near(v, w, 1))) errors.push(`${what} of ${n} cells spans ${[x0, x1, y0, y1]}, not ${r.toFixed(1)} x ${(r * depth).toFixed(1)}`);
+        const off = Math.max(...px.map(([x, y]) => Math.hypot(x + 0.5, (y + 0.5) / depth))) - r;
+        if (off > 1.2 / depth) errors.push(`${what} of ${n} cells runs ${off.toFixed(1)} px over the edge`);
       }
     }
     return errors;
@@ -100,7 +111,9 @@ const geometry = {
   "all 8 and 16 directions point the right way"() {
     const errors = [];
     [...FACINGS, ...ANGLES].forEach((dir) => {
-      const v = viewOf(dir), want = ANGLES.includes(dir) ? ANGLES.indexOf(dir) * 22.5 : deg(Math.atan2(Math.sin(v.theta) / 2, Math.cos(v.theta)));
+      // from above both turn by equal steps on the screen, 45 and 22.5 degrees; in the quarter view the 8 turn so on the ground
+      const v = viewOf(dir), turn = 90 - FACINGS.indexOf(dir) * 45, want = ANGLES.includes(dir) ? ANGLES.indexOf(dir) * 22.5 : deg(Math.atan2(Math.sin((turn * Math.PI) / 180) * camera().depth, Math.cos((turn * Math.PI) / 180)));
+      if (camera().depth === 1 && !near(v.squash, 1, 1e-9)) errors.push(`${dir}: a length along it shows as ${v.squash.toFixed(2)} of itself`);
       for (const [what, draw, len] of [
         ["along", (p) => p.along().beam(20, 0, 200, 0, 3, WHITE), 180 * v.squash], ["aim", (p) => p.aim().beam(20, 0, 200, 0, 3, WHITE), 180],
         ["facing", (p) => p.facing().beam(20, 0, 200, 0, 8, WHITE), 180 * v.squash],
@@ -127,32 +140,34 @@ const geometry = {
       }
     return errors;
   },
-  "thrown grit rises, lands on the ellipse and sorts into back and front"() {
+  "thrown grit rises, lands on a circle of the ground and sorts into back and front"() {
     const errors = [], ps = new GroundParticles({ rng: new Rng(1), gravity: 2 }), n = 32;
     for (let i = 0; i < n; i++) ps.toss(P.GRIT, [0, 0, 0], [Math.cos((i / n) * TAU) * 200, Math.sin((i / n) * TAU) * 200, 300], 9, WHITE, 1);
     const at = () => pixels((p) => ps.draw(p.stand()));
     for (let t = 0; t < 0.1; t += 1 / 120) ps.update(1 / 120);
-    if (at().some(([, y]) => y > -5)) errors.push("it doesn't rise");
+    // on the ground the nearest ones would by now be 20 px down the screen, times the camera's depth: all are well above that
+    if (at().some(([, y]) => y > 20 * camera().depth - 15)) errors.push("it doesn't rise");
     ps.R.chance = () => false; // no bounce: they stay where they land
     for (let t = 0; t < 1; t += 1 / 120) ps.update(1 / 120);
     const px = at(), r = Math.max(...px.map(([x]) => Math.abs(x)));
-    for (const [x, y] of px) if (!near(Math.hypot(x + 0.5, (y + 0.5) * 2) / r, 1, 0.05)) errors.push(`grit lands at ${x}, ${y}, off the ellipse of ${r}`);
+    for (const [x, y] of px) if (!near(Math.hypot(x + 0.5, (y + 0.5) / camera().depth) / r, 1, 0.05)) errors.push(`grit lands at ${x}, ${y}, off the circle of ${r}`);
     if (pixels((p) => ps.draw(p.stand(), "back")).some(([, y]) => y > 0) || pixels((p) => ps.draw(p.stand(), "front")).some(([, y]) => y < -1)) errors.push("back and front are mixed up");
     return errors;
   },
   "listed glows look like the painted ones, on the ground and upright"() {
     const p = isoPainterFor(clearFrame(sheet)).begin(O, O, viewOf()), list = (p.lamps = []), img = { w: S, h: S, data: new Uint8ClampedArray(S * S * 4) };
     p.floor([30, 40, 0]).glow(0, 0, 120, hex("#f28e2b"), 0.5);
+    p.belt([60, -90, 0]).glow(0, 0, 70, hex("#78aee6"), 0.5);
     p.stand([-50, 10, 60]).glow(3, 4, 40, hex("#78aee6"), 0.8);
     lay(img, { lamps: { omni: [list] } }, "omni", 0, O, O);
     let most = 0;
     for (let i = 0; i < S * S; i++) for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(((sheet.light[i] >>> (8 * c)) & 255) - img.data[i * 4 + c]));
     p.glowRing(0, 0, 50, 10, WHITE, 0.5);
-    return [...(list.length !== 2 ? [`${list.length} glows listed, not 2`] : []), ...(most > 2 ? [`they differ by up to ${most} of 255`] : []), ...(list.more ? [] : ["light that is no round glow goes unnoticed"])];
+    return [...(list.length !== 3 ? [`${list.length} glows listed, not 3`] : []), ...(most > 2 ? [`they differ by up to ${most} of 255`] : []), ...(list.more ? [] : ["light that is no round glow goes unnoticed"])];
   },
 };
 
-// ---- the palettes of src/iso/palettes.js, against the rules of docs/QUARTER_VIEW.md
+// ---- the palettes of src/iso/palettes.js, against the rules of docs/WILDGRAVE_VIEW.md
 function palettes() {
   if (!hasWildgrave()) return ["not checked: no Wildgrave"];
   const errors = [], rules = colorRules(), ground = groundTop(), white = Math.min(...rules.whitest.map((c) => apart(c, rules.hit[0])));
@@ -200,15 +215,20 @@ async function effect(id, palette) {
   for (const v of Object.values(stageOf(fx.mod))) if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isInteger)) throw new Error("iso.size and iso.origin must be [x, y] in whole pixels");
   const unknown = Object.keys(fx.mod.create({ ...meta.options, seed: 1 }, viewOf(dirNames(dirs)[0]))).filter((k) => !["update", "light", ...LAYERS].includes(k));
   if (unknown.length) errors.push(`create returns ${unknown}: layers are ${LAYERS.join(", ")} and light`);
-  const r = renderIso(fx, { dirs, seed: 1 });
+  const r = renderIso(fx, { dirs }); // as it is exported
   let spill = r.spill;
-  for (const seed of [2, 3]) spill = Math.max(spill, renderIso(fx, { dirs, seed }).spill);
+  // the quarter view and the game's common colours, which it is written in, are still there for the asking
+  const old = renderIso(fx, { view: "iso", dirs, palette: COMMON });
+  if (own) errors.push(...drawnForTheGame(old, iso.soft));
+  if (old.spill) errors.push(`in the quarter view ${old.spill} px fall outside iso.size`);
+  if (old.n !== r.n || old.layers.join() !== r.layers.join()) errors.push(`in the quarter view it has other frames or layers: ${old.n}, ${old.layers}`);
+  for (const seed of [1, 2, 3]) spill = Math.max(spill, renderIso(fx, { dirs, seed }).spill);
   if (spill) errors.push(`${spill} px fall outside iso.size: grow it`);
   if (!meta.loop && r.index.length > Math.ceil(meta.duration * 12 - 1e-6)) errors.push("still draws at the end of its duration");
   const sheets = isoSheets(fx, r), mb = megabytes(sheets);
   errors.push(...packed(r, sheets));
   if (own) {
-    errors.push(...drawnForTheGame(r, iso.soft), ...reaches(fx, r), ...recolored(r, renderIso(fx, { dirs, seed: 1, palette }), palette));
+    errors.push(...drawnForTheGame(r, iso.soft), ...reaches(fx, r), ...recolored(r, renderIso(fx, { dirs, palette }), palette));
     if (!r.light) errors.push("has no light");
     if (mb > mostMb(r.radius)) errors.push(`takes ${mb.toFixed(1)} MB, more than ${mostMb(r.radius)}`);
     if (!meta.loop && meta.duration > LONGEST) errors.push(`lasts ${meta.duration} s, more than ${LONGEST}`);
@@ -244,10 +264,10 @@ function packed(r, sheets) {
   return errors;
 }
 
-/** Every pixel has a colour of the game's palette, and only a skill's, an ultimate's or an explosion's (soft) may be translucent. */
+/** Every pixel has a colour of the effect's palette, or of the game's common one if it has none, and only a skill's, an ultimate's or an explosion's (soft) may be translucent. */
 function drawnForTheGame(r, soft) {
   if (!hasWildgrave()) return ["colours not checked: no Wildgrave"];
-  const palette = gamePalette(), wrong = new Map();
+  const palette = r.palette ? new Set(colorsOf(r.palette)) : gamePalette(), wrong = new Map();
   let faint = 0;
   for (const l of r.layers)
     for (const d of r.dirs)
@@ -261,26 +281,27 @@ function drawnForTheGame(r, soft) {
   const errors = [];
   if (faint && !soft) errors.push(`${faint} half-transparent px, without iso.soft`);
   if (!faint && soft) errors.push("iso.soft, but nothing is translucent");
-  if (wrong.size) errors.push(`${wrong.size} colours outside the game's palette: ${[...wrong].slice(0, 5).map(([c, n]) => `${c} (${n} px)`).join(", ")}`);
+  if (wrong.size) errors.push(`${wrong.size} colours outside ${r.palette ? `the palette ${r.palette}` : "the game's palette"}: ${[...wrong].slice(0, 5).map(([c, n]) => `${c} (${n} px)`).join(", ")}`);
   return errors;
 }
 
-/** An effect with a radius reaches exactly that far on the ground, at its own radius and at others. */
+/** An effect with a radius reaches exactly that far on the ground, in all of 16 directions, at its own radius and at others. */
 function reaches(fx, r) {
   const own = fx.mod.meta.options?.radius, errors = [];
   if (!own) return errors;
   for (const n of [own, own * 0.6, own * 1.5]) {
-    const q = n === own ? r : renderIso(fx, { options: { radius: n } }), want = cells(n), x = [0, 0], y = [0, 0];
+    const q = n === own ? r : renderIso(fx, { options: { radius: n } }), want = through(q.view, () => cells(n)), { depth } = CAMERAS[q.view], far = Array(WAYS).fill(0);
     if (q.spill) errors.push(`radius ${n.toFixed(1)}: ${q.spill} px fall outside iso.size`);
     if (!near(q.radius, n, 1e-9)) errors.push(`radius ${n.toFixed(1)}: the sheet says ${q.radius}`);
     for (const f of q.frames.ground.omni)
       for (let i = 3; i < f.length; i += 4) {
         if (!f[i]) continue;
         const px = ((i - 3) / 4) % q.w, py = Math.floor(i / 4 / q.w);
-        x[0] = Math.min(x[0], px - q.pivot[0]); x[1] = Math.max(x[1], px + 1 - q.pivot[0]);
-        y[0] = Math.min(y[0], py - q.pivot[1]); y[1] = Math.max(y[1], py + 1 - q.pivot[1]);
+        const a = px + 0.5 - q.pivot[0], b = (py + 0.5 - q.pivot[1]) / depth, way = Math.round((Math.atan2(b, a) / TAU + 1) * WAYS) % WAYS;
+        far[way] = Math.max(far[way], Math.hypot(a, b));
       }
-    if (![[-x[0], want], [x[1], want], [-y[0], want / 2], [y[1], want / 2]].every(([v, w]) => near(v, w, 3))) errors.push(`radius ${n.toFixed(1)}: the ground is drawn from ${x[0]}, ${y[0]} to ${x[1]}, ${y[1]}, not ${want.toFixed(0)} x ${(want / 2).toFixed(0)}`);
+    const off = far.map((v) => v - want), wrong = off.filter((v) => v < -SHORT || v > OVER);
+    if (wrong.length) errors.push(`radius ${n.toFixed(1)}: the ground is drawn ${Math.min(...off).toFixed(1)} to ${Math.max(...off).toFixed(1)} px from the edge of the range (${want.toFixed(0)} px), wrong in ${wrong.length} of ${WAYS} directions`);
   }
   return errors;
 }

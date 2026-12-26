@@ -1,5 +1,6 @@
-// The quarter view: effects laid out on the ground in three dimensions and projected onto Wildgrave's screen.
-// How to write one: docs/QUARTER_VIEW.md. The numbers belong to Wildgrave (docs/adr/0005-quarter-view-projection.md);
+// Effects laid out on the ground in three dimensions and projected onto Wildgrave's screen, through one of two cameras:
+// "topdown", the game's (since 2026-12-26), and "iso", the quarter view it had before. The files keep the older one's name.
+// How to write an effect: docs/WILDGRAVE_VIEW.md. The numbers belong to Wildgrave (docs/adr/0006-front-facing-top-down.md);
 // `node tools/iso.mjs verify` compares them with its files.
 //
 // World: a runs right along the ground, b runs along the ground toward the viewer, h goes up. (0, 0, 0) is the pivot: the
@@ -9,15 +10,43 @@ import { hex } from "./color.js";
 import { Painter } from "./painter.js";
 import { Particles, Bits } from "./sim.js";
 
-/** The ground diamond of one cell, in screen pixels, and the camera's pitch over the ground. */
-export const TILE = [96, 48];
+/** The pitch the game's bodies are drawn at, in both views: it says how much of a height shows, and of a body's depth. */
 export const PITCH = Math.PI / 6;
-const DEPTH = TILE[1] / TILE[0], RISE = Math.cos(PITCH);
+/**
+ * The cameras. tile: one cell of the ground on the screen, in pixels; cell: the world units along its side; depth: how much of a
+ * length toward the viewer shows; rise: how much of a height. body: how much of its depth something wrapped round a body keeps
+ * next to what lies on the ground. From above the ground is seen as it is, but the bodies on it still show their fronts.
+ */
+export const CAMERAS = {
+  topdown: { name: "topdown", tile: [48, 48], cell: 48, depth: 1, rise: Math.cos(PITCH), body: Math.sin(PITCH) },
+  iso: { name: "iso", tile: [96, 48], cell: 96 / Math.SQRT2, depth: 0.5, rise: Math.cos(PITCH), body: 1 },
+};
+let cam = CAMERAS.topdown;
+/** The camera everything here is seen through: the game's, unless lookThrough() has changed it. */
+export const camera = () => cam;
+/** Look through another camera from now on. Returns the name of the one before. An effect made with createFx brings its own. */
+export function lookThrough(name) {
+  if (!Object.hasOwn(CAMERAS, name)) throw new Error(`unknown view "${name}": use ${Object.keys(CAMERAS).join(" or ")}`);
+  const before = cam.name;
+  cam = CAMERAS[name];
+  return before;
+}
+/** Do something with another camera, and go back to the one before. */
+export function through(name, fn) {
+  const before = lookThrough(name);
+  try {
+    return fn();
+  } finally {
+    cam = CAMERAS[before];
+  }
+}
 
 /** World units across n cells: a ground circle of radius cells(n) covers a range of n cells. */
-export const cells = (n) => (n * TILE[0]) / Math.SQRT2;
+export const cells = (n) => n * cam.cell;
 /** A world point on the screen, relative to the pivot: [x, y], y down. */
-export const project = (a, b, h = 0) => [a, b * DEPTH - h * RISE];
+export const project = (a, b, h = 0) => [a, b * cam.depth - h * cam.rise];
+/** How far toward the viewer something b deep sits that wraps a body: flames round the feet, stars round a head. */
+export const deep = (b) => b * cam.body;
 
 // ---- directions
 /** The 8 ways a body faces, 45 degrees apart on the ground, in the order of Wildgrave's sheets. */
@@ -34,21 +63,25 @@ export function dirNames(n) {
 const clean = (v) => (Math.abs(v) < 1e-12 ? 0 : v);
 /**
  * A direction by name. theta: its angle on the ground, screen: its angle on the screen (radians, 0 right, clockwise);
- * squash: how much a length along it shrinks on the screen. forward and right (the body's right hand) are unit vectors
- * on the ground; at(x, y, h) is the world point x ahead, y to the right and h up. "omni" looks right.
+ * squash: how much a length along it shrinks on the screen (from above, not at all). forward and right (the body's right hand)
+ * are unit vectors on the ground; at(x, y, h) is the world point x ahead, y to the right and h up. For what is held or wrapped
+ * round a body, about(x, y, h) is the same point as deep as a body is; past(x, y, h) lies between: x runs along the ground, y
+ * goes round the body, as the air does on both sides of a charge. "omni" looks right.
  */
 export function viewOf(name = "omni") {
   let theta = 0;
   if (FACINGS.includes(name)) theta = Math.PI / 2 - (FACINGS.indexOf(name) * Math.PI) / 4;
   else if (ANGLES.includes(name)) {
     const s = (ANGLES.indexOf(name) * Math.PI) / 8;
-    theta = Math.atan2(clean(Math.sin(s)) / DEPTH, clean(Math.cos(s)));
+    theta = Math.atan2(clean(Math.sin(s)) / cam.depth, clean(Math.cos(s)));
   } else if (name !== "omni") throw new Error(`unknown direction "${name}": use ${FACINGS.join(", ")}, angle_0..angle_15 or omni`);
-  const c = clean(Math.cos(theta)), s = clean(Math.sin(theta));
+  const c = clean(Math.cos(theta)), s = clean(Math.sin(theta)), { depth, body } = cam;
   return {
-    name, theta, screen: Math.atan2(s * DEPTH, c), squash: Math.hypot(c, s * DEPTH),
+    name, theta, screen: Math.atan2(s * depth, c), squash: Math.hypot(c, s * depth),
     forward: [c, s, 0], right: [clean(-s), c, 0],
     at: (x, y = 0, h = 0) => [x * c - y * s, x * s + y * c, h],
+    about: (x, y = 0, h = 0) => [x * c - y * s, (x * s + y * c) * body, h],
+    past: (x, y = 0, h = 0) => [x * c - y * s, x * s + y * c * body, h],
   };
 }
 
@@ -77,7 +110,8 @@ function pool(p, x0, y0, x1, y1, r, c, k, dist) {
 /**
  * A painter whose local space is a plane in the world. Pick the plane, then draw with the usual calls:
  *   stand(at)      upright, facing the viewer, 1:1, y down on the screen: crystals, flames, sprites, particles (the default)
- *   floor(at)      on the ground: x is a, y is b. Circles become the ground's ellipses
+ *   floor(at)      on the ground: x is a, y is b. Circles are what they are on the ground: round from above, ellipses in the quarter view
+ *   belt(at)       level, but round a body: x is a, y is as deep as a body is. Circles are ellipses in both views
  *   facing(at)     on the ground, turned: x runs ahead, y to the body's right hand. Give `at` a height for a swing
  *   plane(u, v, at) any plane, spanned by the world vectors u (local x) and v (local y)
  *   aim(at)        upright, turned to the direction's angle on the screen: things that are round, or short
@@ -126,7 +160,8 @@ export class IsoPainter extends Painter {
     this.tx = Math.round(this.tx); this.ty = Math.round(this.ty); this.sn = 0;
     return this;
   }
-  floor(at = ZERO) { return setPlane(this, [1, 0, 0, DEPTH], at, true); }
+  floor(at = ZERO) { return setPlane(this, [1, 0, 0, cam.depth], at, true); }
+  belt(at = ZERO) { return setPlane(this, [1, 0, 0, cam.depth * cam.body], at, true); }
   facing(at = ZERO) { return this.plane(this.view.forward, this.view.right, at); }
   plane(u, v, at = ZERO) {
     const p = project(...u), q = project(...v);
@@ -174,9 +209,9 @@ export class IsoPainter extends Painter {
    */
   hoop(r, c, a = 1, { at = ZERO, keep } = {}) {
     if (r < 1) return;
-    const [ox, oy] = this.spot(...at), ry = r * DEPTH, L = Math.hypot(r, ry), x0 = (r * r) / L, y0 = (ry * ry) / L, done = new Set();
+    const [ox, oy] = this.spot(...at), ry = r * cam.depth, L = Math.hypot(r, ry), x0 = (r * r) / L, y0 = (ry * ry) / L, done = new Set();
     const plot = (x, y, sx, sy) => {
-      const g = Math.atan2(y / DEPTH, x), id = sy * 65536 + sx;
+      const g = Math.atan2(y / cam.depth, x), id = sy * 65536 + sx;
       if (done.has(id) || (keep && !keep(g))) return;
       done.add(id);
       this.put(sx, sy, call(c, g), call(a, g));
@@ -199,7 +234,7 @@ export class IsoPainter extends Painter {
 }
 
 const painters = new WeakMap();
-/** The quarter-view painter for a frame (one per frame, reused). */
+/** The painter of world planes for a frame (one per frame, reused). */
 export function isoPainterFor(frame) {
   let p = painters.get(frame);
   if (!p) painters.set(frame, (p = new IsoPainter(frame)));
@@ -207,20 +242,20 @@ export function isoPainterFor(frame) {
 }
 
 // ---- live effects
-/** What a quarter-view effect draws, bottom to top. The body goes between "back" and "front". */
+/** What an effect on the ground draws, bottom to top. The body goes between "back" and "front". */
 export const LAYERS = ["ground", "back", "front", "over"];
 
 /**
- * createFx for the quarter view; createFx(effect, { view: "iso", dir }) comes here. draw(frame, layer) draws one of LAYERS,
- * or "light", the glow that belongs to no layer, or everything. The effect is a module with `meta`, `iso` and create(o, view):
- * see docs/QUARTER_VIEW.md. draw(frame, layer, lamps) also notes the round glows in a list: see IsoPainter.
+ * createFx for the cameras above; createFx(effect, { view: "topdown", dir }) or { view: "iso", dir } comes here. draw(frame, layer)
+ * draws one of LAYERS, or "light", the glow that belongs to no layer, or everything. The effect is a module with `meta`, `iso` and
+ * create(o, view): see docs/WILDGRAVE_VIEW.md. draw(frame, layer, lamps) also notes the round glows in a list: see IsoPainter.
  */
-export function createIsoFx(createFx, mod, { view: _, dir, ...o }) {
-  if (!mod.iso) throw new Error(`${mod.meta?.name ?? "this effect"} has no quarter-view version: see docs/QUARTER_VIEW.md`);
-  if (o.flip || o.angle) throw new Error("the quarter view draws every direction: pass dir, not flip or angle");
-  const view = viewOf(dir);
+export function createIsoFx(createFx, mod, { view: seen, dir, ...o }) {
+  if (!mod.iso) throw new Error(`${mod.meta?.name ?? "this effect"} has no version for the ground: see docs/WILDGRAVE_VIEW.md`);
+  if (o.flip || o.angle) throw new Error("on the ground every direction is drawn: pass dir, not flip or angle");
+  const view = through(seen, () => viewOf(dir));
   let impl, want, list;
-  const fx = createFx({
+  const fx = through(seen, () => createFx({
     meta: mod.meta,
     create(opts) {
       impl = mod.create(opts, view);
@@ -236,13 +271,14 @@ export function createIsoFx(createFx, mod, { view: _, dir, ...o }) {
         },
       };
     },
-  }, o);
-  const draw = fx.draw;
+  }, o));
+  const { draw, update } = fx;
   fx.view = view;
+  fx.update = (dt) => through(seen, () => update(dt));
   fx.draw = (frame, layer, lamps) => {
     if (layer && layer !== "light" && !LAYERS.includes(layer)) throw new Error(`unknown layer "${layer}": use ${LAYERS.join(", ")} or light`);
     want = layer; list = lamps;
-    draw(frame, "front");
+    through(seen, () => draw(frame, "front"));
   };
   return fx;
 }
@@ -272,11 +308,11 @@ export function fromSide(mod, plane = "stand") {
 const HERE = { a: 0, b: 0, c: 1, s: 0 };
 function planeOf([a, b, h = 0], [va, vb, vh = 0], g) {
   const speed = Math.hypot(va, vb);
-  return { plane: { a, b, c: speed ? va / speed : 1, s: speed ? vb / speed : 0 }, x: 0, y: (-h * RISE) / g, vx: speed / g, vy: (-vh * RISE) / g };
+  return { plane: { a, b, c: speed ? va / speed : 1, s: speed ? vb / speed : 0 }, x: 0, y: (-h * cam.rise) / g, vx: speed / g, vy: (-vh * cam.rise) / g };
 }
 function shown(q, g) {
   const { a, b, c, s } = q.plane, depth = b + q.x * g * s;
-  return { ...q, depth, x: a + q.x * g * c, y: depth * DEPTH + q.y * g, vx: q.vx * g * c, vy: (q.vx * s * DEPTH + q.vy) * g };
+  return { ...q, depth, x: a + q.x * g * c, y: depth * cam.depth + q.y * g, vx: q.vx * g * c, vy: (q.vx * s * cam.depth + q.vy) * g };
 }
 const side = (list, g, layer) =>
   list.map((q) => shown(q, g)).filter((q) => !layer || (q.depth < 0 ? "back" : "front") === layer).sort((p, q) => p.depth - q.depth);

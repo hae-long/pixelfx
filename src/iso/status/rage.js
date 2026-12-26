@@ -1,8 +1,8 @@
 // Steam rising off a raging body, for Wildgrave's berserker. The side view's aura and rising steam, round the feet and up
-// behind the shoulders; before the body it stays low. Grey for now, and still open: red means danger from the enemy in the
-// game, and the red eyes belong to the hero's own picture. thick 0..1: the game's wound, the more health is gone the thicker.
+// behind the shoulders; before the body it stays low. Grey, by the user's decision, and so in none of the
+// palettes: red means danger from the enemy in the game, and the red eyes belong to the hero's own picture. thick 0..1: the game's wound, the more health is gone the thicker.
 
-import { hex, Rng, clamp, ease, smooth, TAU } from "../../core/index.js";
+import { deep, hex, Rng, clamp, ease, smooth, TAU } from "../../core/index.js";
 import { meta as side } from "../../fx/status/rage.js";
 import { offBody, puff, shining } from "../_lib.js";
 
@@ -23,7 +23,7 @@ export function create(o) {
   const C = o.palette.map(hex), W = o.width / 2, H = o.height, rng = new Rng(o.seed), m = 0.55 + 0.75 * o.thick;
   // two things rise: balls of steam off the shoulders and the back that swell and thin out, and thin waving lines of heat.
   // far: behind the body, up past the head; near: before it, below the knees
-  const place = (i, near) => { const x = near ? rng.range(-1.2, 1.2) : ((i * 0.618 + 0.1) % 1) * 2.5 - 1.25; return { x, a: x * W, b: near ? W * rng.range(0.4, 0.8) * (1.3 - Math.abs(x) * 0.6) : -W * rng.range(0.2, 0.6) }; };
+  const place = (i, near) => { const x = near ? rng.range(-1.2, 1.2) : ((i * 0.618 + 0.1) % 1) * 2.5 - 1.25; return { x, a: x * W, b: deep(near ? W * rng.range(0.4, 0.8) * (1.3 - Math.abs(x) * 0.6) : -W * rng.range(0.2, 0.6)) }; };
   const lines = Array.from({ length: Math.round(17 * m) }, (_, i) => {
     const near = i % 2 === 1, at = place(i, near);
     return { ...at, h: near ? 0 : rng.range(0, 0.5) * H, tall: near ? rng.range(10, 16) : rng.range(18, 28), born: (i * 3) % N, life: rng.int(6, 8), up: near ? rng.range(5, 9) : rng.range(14, 26), ph: rng.range(0, TAU), wide: i % 3 !== 0, wave: rng.range(0.2, 0.3) };
@@ -42,7 +42,7 @@ export function create(o) {
     const all = [];
     if (far) for (const s of balls) for (const u of ages(s)) all.push([u, [s.a + s.out * u, s.b, s.h + s.up * ease.outQuad(u)], s.r * (0.6 + 0.85 * u), 0.66, s.n, 1]);
     for (const s of low) for (const u of ages(s)) {
-      const d = W * (0.9 + 0.7 * u), at = [Math.cos(s.g) * d, Math.sin(s.g) * d * 0.9, 3 + 9 * u];
+      const d = W * (0.9 + 0.7 * u), at = [Math.cos(s.g) * d, deep(Math.sin(s.g) * d * 0.9), 3 + 9 * u];
       if (at[1] < 0 === far) all.push([u, at, s.r * (0.7 + 0.7 * u), 0.5, s.n, 0.66]);
     }
     all.sort((x, y) => y[0] - x[0]); // the old ones, high up, behind the new
@@ -68,7 +68,7 @@ export function create(o) {
       const beat = 0.85 + 0.15 * Math.cos((t / D) * TAU);
       shining(p, 0.42, (q) => layer(q, true), (x, y) => offBody(x, y, W * 1.9, H));
       p.stand([0, 0, H * 0.62]).glow(0, 0, H * 0.72, C[1], 0.16 * beat);
-      p.floor().glow(0, 0, W * 2.6, C[1], 0.14 * beat);
+      p.floor().glow(0, 0, W * 2, C[1], 0.14 * beat);
     },
   };
 }

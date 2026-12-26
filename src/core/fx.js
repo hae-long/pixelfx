@@ -48,10 +48,10 @@ export function resolveOptions(meta, o = {}) {
  * A live instance of an effect module: { update(dt), draw(frame, layer), stop(), done() }.
  * o: { x, y, flip, angle, seed, palette, light (glow strength), actor, ...the effect's own options }.
  * draw(frame, "back") draws what goes behind a character, "front" what goes in front, nothing both.
- * view: "iso" makes a quarter-view effect that looks in the direction dir: see iso.js.
+ * view: "topdown" or "iso" makes an effect that lies on the ground and looks in the direction dir: see iso.js.
  */
 export function createFx(mod, o = {}) {
-  if (o.view === "iso") return createIsoFx(createFx, mod, o);
+  if (o.view) return createIsoFx(createFx, mod, o);
   const meta = mod.meta ?? {};
   const opts = resolveOptions(meta, o);
   const impl = mod.create ? mod.create(opts) : mod;

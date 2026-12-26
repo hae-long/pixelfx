@@ -10,7 +10,7 @@ const F = 1 / 12, RUN = 0.3, END = 1.6; // the ring runs out in RUN seconds; at 
 const SHINE = 0.4; // how much of its colour what lies in the dark gives off
 
 export const meta = { ...side, duration: END, fps: 12, options: { palette: HOLY, radius: 3, seed: 6 } };
-export const iso = { ...stage(170), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F };
+export const iso = { palette: "cleric", ...stage(170), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F };
 
 export function create(o) {
   const C = o.palette.map(hex), R = cells(o.radius), rng = new Rng(o.seed), px = lineOf(o.radius);

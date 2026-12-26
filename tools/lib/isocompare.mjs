@@ -1,5 +1,5 @@
-// `node tools/iso.mjs compare`: an effect as it was in another commit next to how it is now, by day and at night, on Wildgrave's
-// trial scene. What is shown is what the game would show: the light from its halved sheet, the afterglow at its slower pace.
+// `node tools/iso.mjs compare`: an effect as it was in another commit next to how it is now, by day and at night, each on the
+// ground its view looks at. What is shown is what the game would show: the light from its halved sheet, the afterglow at its slower pace.
 
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,9 +7,9 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { project, viewOf } from "../../src/core/index.js";
+import { project, through, viewOf } from "../../src/core/index.js";
 import { ROOT, canvas, upscale, save } from "./fxlib.mjs";
-import { isoIds, isoSheets, loadIso, megabytes, renderIso } from "./isolib.mjs";
+import { COMMON, isoIds, isoSheets, loadIso, megabytes, renderIso } from "./isolib.mjs";
 import { onScene, hasWildgrave, decodePNG, HEROES } from "./wildgrave.mjs";
 import { unpacked } from "./base.mjs";
 
@@ -48,31 +48,35 @@ if (!isMainThread && workerData?.root) {
   parentPort.postMessage(r);
 }
 
-async function one(id, { base, out, quick, options, palettes = [] }) {
+const NAMES = { iso: "quarter", topdown: "top-down" };
+/** Through the camera r was drawn with. Versions that don't say only had the quarter view. */
+const seen = (r, fn) => through(r.view ?? "iso", fn);
+
+async function one(id, { base, out, quick, options, view, palettes = [] }) {
   const fx = await loadIso(id), { iso, meta } = fx.mod, show = iso.show ?? {}, name = [id.split("/").pop(), ...palettes].join("-");
-  const all = palettes.map((palette) => [palette, renderIso(fx, { options, palette })]), plain = renderIso(fx, { options }), now = all.at(-1)?.[1] ?? plain;
+  const all = palettes.map((palette) => [palette, renderIso(fx, { view, options, palette })]), plain = renderIso(fx, { view, options, palette: all.length ? COMMON : undefined }), now = all.at(-1)?.[1] ?? plain;
   const sheets = isoSheets(fx, now), old = base && !all.length && (await then(id, unpacked(base)).catch(() => null));
   if (now.spill) console.error(`${id}  ${now.spill} px fell outside iso.size: grow it`);
-  const list = all.length ? [["46 colours", plain], ...all] : [...(old ? [["before", old]] : []), ["now", now]], dirs = now.dirs, first = dirs.length === 8 ? "right" : dirs[0];
+  const turned = old && (old.view ?? "iso") !== now.view, list = all.length ? [["46 colours", plain], ...all] : [...(old ? [[turned ? NAMES[old.view ?? "iso"] : "before", old]] : []), [turned ? NAMES[now.view] : "now", now]], dirs = now.dirs, first = dirs.length === 8 ? "right" : dirs[0];
   const hero = palettes.find((n) => HEROES.includes(n)); // whose palette it is, stands there
   // one box for all of them, wherever the direction puts it: the drawing, the hero, and some of the light around them
-  const box = [64, 98, 64, 30], at = (d) => viewOf(d).at(...(show.at ?? [0, 0, 0])), run = (d, t) => viewOf(d).at(show.run?.(t) ?? 0);
+  const box = [64, 98, 64, 30], at = (r, d) => seen(r, () => viewOf(d).at(...(show.at ?? [0, 0, 0]))), run = (r, d, t) => seen(r, () => viewOf(d).at(show.run?.(t) ?? 0));
   for (const [, r] of list) for (const d of dirs) {
-    const [x, y] = project(...at(d));
+    const [x, y] = seen(r, () => project(...at(r, d)));
     box[0] = Math.max(box[0], r.pivot[0] - x); box[1] = Math.max(box[1], r.pivot[1] - y);
     box[2] = Math.max(box[2], r.w - r.pivot[0] + x); box[3] = Math.max(box[3], r.h - r.pivot[1] + y);
   }
   const [l, u, rt, dn] = box.map((v) => Math.ceil(v) + 14), w = l + rt, h = u + dn, zoom = w > 300 ? 1 : w > 200 ? 2 : 3, lamp = show.lamp ?? [0, 0];
   const shot = (r, d, step, when) => {
     const t = step / 12, on = step < r.index.length;
-    return onScene(on ? r : { ...r, frames: {}, light: undefined }, d, on ? r.index[step] : 0, { w, h, foot: [l, u], at: at(d), run: run(d, t), pose: { ...(hero ? { hero } : { hero: show.hero, ...show.pose?.(t) }) }, target: show.target, night: when === "night" ? lamp : undefined }).data;
+    return onScene(on ? r : { ...r, frames: {}, light: undefined }, d, on ? r.index[step] : 0, { w, h, foot: [l, u], at: at(r, d), run: run(r, d, t), pose: { ...(hero ? { hero } : { hero: show.hero, ...show.pose?.(t) }) }, target: show.target, night: when === "night" ? lamp : undefined }).data;
   };
   const best = Math.round((show.t ?? 1 / 6) * 12), cell = (text, r, d, step, when) => ({ w, h, data: shot(r, d, step, when), text });
   const still = WHEN.flatMap((when) => list.map(([text, r]) => cell(`${text}  ${when}`, r, first, best, when)));
   const made = [save(join(out, `${name}.png`), grid(still, list.length, zoom).png())];
   for (const c of still) c.big = undefined;
   if (all.length && now.w <= 200 && zoom < 3) { // close up, or its colours are hard to see
-    const [x, y] = project(...at(first)), m = 16, cw = Math.min(w, now.w + m * 2), ch = Math.min(h, now.h + m * 2), x0 = Math.min(w - cw, Math.max(0, Math.round(l + x - now.pivot[0] - m))), y0 = Math.min(h - ch, Math.max(0, Math.round(u + y - now.pivot[1] - m)));
+    const [x, y] = seen(now, () => project(...at(now, first))), m = 16, cw = Math.min(w, now.w + m * 2), ch = Math.min(h, now.h + m * 2), x0 = Math.min(w - cw, Math.max(0, Math.round(l + x - now.pivot[0] - m))), y0 = Math.min(h - ch, Math.max(0, Math.round(u + y - now.pivot[1] - m)));
     const cut = (c) => { const data = new Uint8ClampedArray(cw * ch * 4); for (let j = 0; j < ch; j++) data.set(c.data.subarray(((y0 + j) * w + x0) * 4, ((y0 + j) * w + x0 + cw) * 4), j * cw * 4); return { w: cw, h: ch, data, text: c.text }; };
     made.push(save(join(out, `${name}_x3.png`), grid(still.map(cut), list.length, 3).png()));
   }
@@ -83,14 +87,14 @@ async function one(id, { base, out, quick, options, palettes = [] }) {
   made.push(save(join(out, `${name}_time.png`), grid(rows.flatMap(([text, r, when]) => picks.map((s) => cell(`${text} ${when} ${(s / 12).toFixed(2)}s`, r, first, s, when))), picks.length).png()));
   if (dirs.length > 1) made.push(save(join(out, `${name}_dirs.png`), grid(dirs.map((d) => cell(d, now, d, best, "night")), 4).png()));
   if (show.variants && !all.length) { // the choices an effect leaves open
-    const all = Object.entries(show.variants).map(([text, opts]) => [text, renderIso(fx, { options: { ...options, ...opts } })]);
+    const all = Object.entries(show.variants).map(([text, opts]) => [text, renderIso(fx, { view, options: { ...options, ...opts } })]);
     made.push(save(join(out, `${name}_options.png`), grid(WHEN.flatMap((when) => all.map(([text, r]) => cell(`${text}  ${when}`, r, first, best, when))), all.length, 3).png()));
     if (!quick) made.push(await writeGif(join(out, `${name}_options.gif`), Array.from({ length: now.index.length }, (_, s) => grid(WHEN.flatMap((when) => all.map(([text, r]) => cell(`${text}  ${when}`, r, first, s, when))), all.length, 3)), 12));
   }
   const mb = megabytes(sheets), body = sheets[0], light = sheets[1];
-  const row = { id, frames: `${dirs.length} x ${now.n}`, seconds: now.index.length / 12, loop: now.loop, before: old?.mb, now: mb, body: megabytes([body]), light: light ? (light.png ? megabytes([light]) : "lamps") : null };
+  const row = { id, palette: now.palette ?? COMMON, size: [now.w, now.h], frames: `${dirs.length} x ${now.n}`, seconds: now.index.length / 12, loop: now.loop, before: old?.mb, now: mb, body: megabytes([body]), light: light ? (light.png ? megabytes([light]) : "lamps") : null };
   writeFileSync(join(out, `${name}.json`), JSON.stringify(row));
-  console.log(`${id}  ${row.frames} frames, ${row.seconds.toFixed(2)} s, ${now.w}x${now.h}, sheet ${body.w}x${body.h}${light ? (light.png ? `, light ${light.w}x${light.h}` : ", light as a list") : ""}, ${old ? old.mb.toFixed(2) + " -> " : ""}${mb.toFixed(2)} MB`);
+  console.log(`${id}  ${row.frames} frames, ${row.seconds.toFixed(2)} s, ${now.w}x${now.h}, ${now.palette ?? COMMON}, sheet ${body.w}x${body.h}${light ? (light.png ? `, light ${light.w}x${light.h}` : ", light as a list") : ""}, ${old ? old.mb.toFixed(2) + " -> " : ""}${mb.toFixed(2)} MB`);
   if (!quick) {
     // playing: all start over together, after a rest
     const total = meta.loop ? list.reduce((n, [, r]) => { let m = n; while (m % r.index.length) m += n; return m; }, 1) : long + 5, kept = new Map(), first4 = dirs.length > 1 ? ["right", "down", "up_left"].filter((d) => dirs.includes(d)) : [];
@@ -111,18 +115,18 @@ async function one(id, { base, out, quick, options, palettes = [] }) {
  * Every effect given, each in a process of its own, and all of them on one picture. quick: no GIFs. palettes: names from
  * src/iso/palettes.js, to see the effect in the common colours and in each of these instead of before and now.
  */
-export async function compare(patterns, { base, palettes = [], out = join(ROOT, ".look", palettes.length ? "palettes" : "compare"), quick, options } = {}) {
-  if (!hasWildgrave()) throw new Error("the trial scene is missing: set WILDGRAVE_DIR to the Wildgrave repository");
+export async function compare(patterns, { base, view, palettes = [], out = join(ROOT, ".look", palettes.length ? "palettes" : "compare"), quick, options } = {}) {
+  if (!hasWildgrave()) throw new Error("the scene is missing: set WILDGRAVE_DIR to the Wildgrave repository");
   mkdirSync(out, { recursive: true });
   const ids = isoIds(patterns);
-  if (ids.length === 1) { await one(ids[0], { base, out, quick, options, palettes }); return 0; }
+  if (ids.length === 1) { await one(ids[0], { base, out, quick, options, view, palettes }); return 0; }
   if (palettes.length) throw new Error("one effect at a time with --palette");
   if (base) unpacked(base); // before they all want it
   const left = [...ids];
   let failed = 0;
   const work = async () => {
     for (let id; (id = left.shift()); )
-      failed += await new Promise((done) => spawn(process.execPath, [join(ROOT, "tools", "iso.mjs"), "compare", id, "--out", out, ...(base ? ["--base", base] : []), ...(quick ? ["--quick"] : [])], { stdio: "inherit" }).on("close", done)) ? 1 : 0;
+      failed += await new Promise((done) => spawn(process.execPath, [join(ROOT, "tools", "iso.mjs"), "compare", id, "--out", out, ...(base ? ["--base", base] : ["--no-base"]), ...(view ? ["--view", view] : []), ...(quick ? ["--quick"] : [])], { stdio: "inherit" }).on("close", done)) ? 1 : 0;
   };
   await Promise.all(Array.from({ length: Math.max(2, Math.floor(availableParallelism() / 3)) }, work));
   if (failed) return 1;

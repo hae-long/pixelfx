@@ -2,7 +2,7 @@
 // shorter as it turns toward the viewer or away; its shadow runs along the ground below. The pivot is on the ground right
 // under the point. The side view's broadhead, fluttering feathers and streaks of air, cut from shapes for every angle.
 
-import { hex, rand } from "../../core/index.js";
+import { camera, hex, rand } from "../../core/index.js";
 import { meta as side } from "../../fx/projectiles/arrow.js";
 import { inked } from "../_lib.js";
 
@@ -12,7 +12,7 @@ export const meta = {
   ...side, duration: N * F, fps: 12,
   options: { feather: ["#4a1420", "#7d1e2b", "#b83035", "#e65745"], wood: ["#422624", "#9c6034", "#c28246"], steel: ["#505e78", "#8e9aab", "#dce0d8"], wind: ["#6c7c92", "#b8c1c7", "#dce0d8"], shadow: "#181d30", height: 44, seed: 3 },
 };
-export const iso = { size: [260, 240], origin: [130, 150], dirs: 16, radius: 0, lift: (o) => o.height, show: { at: [140, 0, 0], t: 0 } };
+export const iso = { palette: "ranger", size: [260, 240], origin: [130, 150], dirs: 16, radius: 0, ramps: { wind: "metal" }, lift: (o) => o.height, show: { at: [140, 0, 0], t: 0, hero: "ranger" } };
 
 export function create(o, view) {
   const FE = o.feather.map(hex), W = o.wood.map(hex), ST = o.steel.map(hex), A = o.wind.map(hex), q = view.squash;
@@ -23,8 +23,8 @@ export function create(o, view) {
   return {
     update: (dt) => { t += dt; },
     ground(p) {
-      const s = hex(o.shadow), [f0, f1] = view.forward;
-      p.stand().line(-f0 * L, -f1 * L * 0.5, -f0 * 3, -f1 * 1.5, s);
+      const s = hex(o.shadow), [f0, f1] = view.forward, { depth } = camera();
+      p.stand().line(-f0 * L, -f1 * L * depth, -f0 * 3, -f1 * 3 * depth, s);
       p.aim().poly([[-head * 0.8, -1.6], [0, 0], [-head * 0.8, 1.6]], s);
     },
     front(p) {
@@ -44,8 +44,8 @@ export function create(o, view) {
         // two vanes swept back from the shaft, their tips fluttering
         for (const s of [-1, 1]) {
           const lit = s === up, flap = [0, 1, -0.6, 0.6][(f + (s > 0 ? 1 : 0)) % N], w = 3.3 + flap * 0.6;
-          g.poly([[-len + vane, 0], [-len + vane * 0.45, s * w], [-len - 3 * q - 1, s * (w + 0.3)], [-len - 1, 0]], lit ? FE[3] : FE[1]);
-          g.poly([[-len + vane * 0.62, 0], [-len + vane * 0.2, s * w * 0.62], [-len - 1.5, s * w * 0.5], [-len, 0]], lit ? FE[2] : FE[0]);
+          g.poly([[-len + vane, 0], [-len + vane * 0.45, s * w], [-len - 3 * q - 1, s * (w + 0.3)], [-len - 1, 0]], lit ? FE[3] : FE[2]);
+          g.poly([[-len + vane * 0.62, 0], [-len + vane * 0.2, s * w * 0.62], [-len - 1.5, s * w * 0.5], [-len, 0]], lit ? FE[2] : FE[1]);
         }
         g.line(-len - 2, 0, -len + vane, 0, W[0]);
         // the binding and the broadhead: one bevel in the light, one in the shade

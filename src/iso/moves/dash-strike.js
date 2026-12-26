@@ -10,16 +10,16 @@ import { DUST, inked, offBody, puff, solid } from "../_lib.js";
 const F = 1 / 12, RUN = 0.25, END = 0.85;
 
 export const meta = { ...side, duration: END, fps: 12, options: { palette: ["#254b85", "#3d76b8", "#78aee6", "#dce0d8"], dust: DUST, seed: 2 } };
-export const iso = { size: [330, 280], origin: [165, 180], dirs: 8, radius: 0, soft: true, tail: 6 * F, show: { t: 2 / 12, run: (t) => cells(6) * Math.min(1, t / RUN) } };
+export const iso = { palette: "knight", size: [330, 370], origin: [165, 205], dirs: 8, radius: 0, soft: true, tail: 6 * F, show: { t: 2 / 12, run: (t) => cells(6) * Math.min(1, t / RUN) } };
 
 export function create(o, view) {
   const C = o.palette.map(hex), rng = new Rng(o.seed);
   // the wedge: a cone of air with its point ahead of the shield. Behind the point it splits into blades that thin out as
   // they sweep back past the body. v 0..1 runs from the point to their ends, g goes round the way the body runs
   const BLADES = 7, NOSE = 68, V = 24, G = 63, hand = view.forward[0] > 0 ? -1 : 1; // hand: which way they curl, so that none crosses the face
-  const cone = (v, g, out, wide) => { const r = 46 * wide * Math.sqrt(v); return view.at(NOSE + out - 76 * v, Math.cos(g) * r * 0.86 * hand, Math.max(2, 44 + Math.sin(g) * r)); };
-  const lines = Array.from({ length: 18 }, (_, i) => ({ y: ((i * 0.618) % 1) * 84 - 42, h: rng.range(4, 84), x: rng.range(-44, -14), len: rng.range(34, 82), thick: i % 3 === 0, n: i }));
-  const puffs = Array.from({ length: 15 }, (_, i) => ({ x: -6 - 6.8 * i, y: ((i % 3) - 1) * 11 + rng.range(-3, 3), r: rng.range(9.5, 13.5) - 0.3 * i, t0: F * Math.floor(i / 5), life: rng.range(0.46, 0.68), n: i }));
+  const cone = (v, g, out, wide) => { const r = 46 * wide * Math.sqrt(v); return view.past(NOSE + out - 76 * v, Math.cos(g) * r * 0.86 * hand, Math.max(2, 44 + Math.sin(g) * r)); };
+  const lines = Array.from({ length: 18 }, (_, i) => ({ y: ((i * 0.618) % 1) * 84 - 42, h: rng.range(4, 84), x: rng.range(-38, -14), len: rng.range(28, 56), thick: i % 3 === 0, n: i }));
+  const puffs = Array.from({ length: 15 }, (_, i) => ({ x: -6 - 5.4 * i, y: ((i % 3) - 1) * 11 + rng.range(-3, 3), r: rng.range(9, 12.5) - 0.3 * i, t0: F * Math.floor(i / 5), life: rng.range(0.46, 0.68), n: i }));
   let t = 0;
   const layer = (p, far) => {
     const f = Math.round(t / F);
@@ -31,10 +31,10 @@ export function create(o, view) {
     }
     // lines of speed along the way it went
     if (f < 5) for (const s of lines) {
-      const len = s.len * [0.5, 1, 1, 0.7, 0.35][f], x1 = s.x - (f > 2 ? 20 * (f - 2) : 0) - 14 * rand(s.n, f), a = view.at(x1, s.y, s.h), b = view.at(x1 - len, s.y, s.h);
+      const len = s.len * [0.5, 1, 1, 0.7, 0.35][f], x1 = s.x - (f > 2 ? 20 * (f - 2) : 0) - 14 * rand(s.n, f), a = view.past(x1, s.y, s.h), b = view.past(x1 - len, s.y, s.h);
       if (!isFar(a) || (f > 2 && s.n % (6 - f) === 0)) continue;
       p.stand();
-      const [ax, ay] = [a[0], a[1] * 0.5 - a[2] * 0.866], [bx, by] = [b[0], b[1] * 0.5 - b[2] * 0.866];
+      const [ax, ay] = project(...a), [bx, by] = project(...b);
       p.line(ax, ay, bx, by, (v) => (v < 0.35 ? C[f < 4 ? 3 : 2] : v < 0.7 ? C[2] : C[1]));
       if (s.thick) p.line(ax + (ax - bx) * -0.12, ay + 1 + (ay - by) * -0.12, ax + (bx - ax) * 0.6, ay + 1 + (by - ay) * 0.6, C[1]);
     }
@@ -70,7 +70,7 @@ export function create(o, view) {
         const at = cone(0.5, (i / 6) * TAU + 0.3, out, [0.72, 1, 1, 1.1, 1.22, 1.34][f]);
         p.stand(at).glow(0, 0, 30, C[1], 0.42 * k * (at[1] < 0 ? 0.6 : 1));
       }
-      p.floor(view.at(20 + out, 0)).glow(0, 0, 80, C[1], 0.45 * k);
+      p.floor(view.at(20 + out, 0)).glow(0, 0, 62, C[1], 0.45 * k);
     },
   };
 }

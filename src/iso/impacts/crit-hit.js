@@ -10,7 +10,7 @@ import { SWING } from "./hit-spark.js";
 const F = 1 / 12;
 
 export const meta = { ...side, duration: 5 / 12, fps: 12, options: { palette: FIRE, shards: STEEL, core: "#dce0d8", height: 46, size: 1, seed: 5 } };
-export const iso = { size: (o) => [290 * o.size, 240 * o.size + o.height], origin: (o) => [145 * o.size, Math.round(125 * o.size + o.height * 0.87)], dirs: 8, radius: 0, lift: (o) => o.height, show: { t: 1 / 12, at: [80, 0, 0], target: "assassin", pose: SWING } };
+export const iso = { palette: "fire", size: (o) => [320 * o.size, 320 * o.size + o.height], origin: (o) => [160 * o.size, Math.round(165 * o.size + o.height * 0.87)], dirs: 8, radius: 0, lift: (o) => o.height, show: { t: 1 / 12, at: [80, 0, 0], target: "assassin", pose: SWING } };
 
 export function create(o, view) {
   const C = o.palette.map(hex), S = o.shards.map(hex), rng = new Rng(o.seed), k = o.size, at = [0, 0, o.height], long = 0.62 + 0.38 * view.squash;
@@ -72,7 +72,7 @@ export function create(o, view) {
       p.stand(at).glow(0, 0, 88 * k, C[2], [0.72, 0.66, 0.4, 0.2, 0.08][f]);
       p.glow(0, 0, 34 * k, C[3], [0.7, 0.5, 0.16, 0, 0][f]);
       if (f < 4) { const [a, b] = view.at([20, 34, 54, 66][f] * k * long, 0); p.stand([a, b, o.height]).glow(0, 0, 40 * k, C[2], [0.3, 0.5, 0.42, 0.2][f]); }
-      p.floor().glow(0, 0, 110 * k, C[1], [0.42, 0.4, 0.26, 0.13, 0.05][f]);
+      p.floor().glow(0, 0, 84 * k, C[1], [0.42, 0.4, 0.26, 0.13, 0.05][f]);
       sparks.forEach((s, i) => {
         const w = thrown(at, s.v, t, 900);
         if (f > 0 && f <= s.last && !w.down) p.stand(w.at).glow(0, 0, (i % 3 ? 8 : 12) * k, C[2], 0.5);

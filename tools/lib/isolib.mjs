@@ -1,10 +1,10 @@
-// The quarter view's export: every direction and layer of an effect, in sheets Wildgrave can take over.
-// The format is described in docs/QUARTER_VIEW.md.
+// The export for Wildgrave's screen: every direction and layer of an effect, in sheets the game can take over, seen from above
+// (topdown, the game's view) or in the quarter view it had before (iso). The format is described in docs/WILDGRAVE_VIEW.md.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { createFrame, clearFrame, createFx, resolveOptions, fromSide, viewOf, dirNames, cells, project, TILE, LAYERS } from "../../src/core/index.js";
-import { colorsOf, paletteOptions } from "../../src/iso/palettes.js";
+import { createFrame, clearFrame, createFx, resolveOptions, fromSide, viewOf, dirNames, camera, through, cells, project, LAYERS } from "../../src/core/index.js";
+import { colorsOf, paletteOf, paletteOptions } from "../../src/iso/palettes.js";
 import { ROOT, FX_DIR, allIds, loadEffect, resolveIds, edgeFade, save, writeVideo } from "./fxlib.mjs";
 import { boxOf, pack } from "./atlas.mjs";
 import { encodePNG } from "./png.mjs";
@@ -19,7 +19,12 @@ const SPREAD = 150; // margin round the canvas while drawing: light reaches furt
 /** How much of an effect's light shows by day; at night all of it does. */
 export const DAYLIGHT = 0.65;
 
-/** Ids for the quarter view: those in src/iso, plus any side-view effect when a plane is given to use it as it is. */
+/** The view the game has; "iso" is the quarter view it had until 2026-12-26. */
+export const VIEW = "topdown";
+/** The name that asks for an effect's own colours, from the game's common 46, instead of its palette. */
+export const COMMON = "common";
+
+/** Ids for the ground: those in src/iso, plus any side-view effect when a plane is given to use it as it is. */
 export function isoIds(patterns, plane) {
   if (plane) return resolveIds(patterns);
   return patterns.flatMap((p) => {
@@ -27,11 +32,11 @@ export function isoIds(patterns, plane) {
     const all = allIds(ISO_DIR), re = new RegExp("^" + p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "(/.*)?$");
     const hits = all.filter((id) => re.test(id));
     if (hits.length) return hits;
-    throw new Error(`${p} has no quarter-view version in src/iso. Write one (docs/QUARTER_VIEW.md), or try the side view as it is with --as stand|aim|along`);
+    throw new Error(`${p} has no version for the ground in src/iso. Write one (docs/WILDGRAVE_VIEW.md), or try the side view as it is with --as stand|aim|along`);
   });
 }
 
-/** The quarter-view module of an effect. */
+/** The module of an effect on the ground. */
 export async function loadIso(id, plane) {
   if (plane) {
     const fx = await loadEffect(id, FX_DIR);
@@ -42,7 +47,7 @@ export async function loadIso(id, plane) {
   return fx;
 }
 
-/** The canvas and the pivot on it; an effect may work them out from its options. */
+/** The canvas and the pivot on it, for the camera in use; an effect may work them out from its options. */
 export function stageOf({ meta, iso }, options) {
   const o = resolveOptions(meta, options), get = (v) => (typeof v === "function" ? v(o) : v);
   return { size: get(iso.size), origin: get(iso.origin) };
@@ -54,12 +59,14 @@ export function stageOf({ meta, iso }, options) {
  * frame stays; index: the frame of every step; tail: the first frame of the afterglow (iso.tail), whose frames stay HOLD steps.
  * light is what the game adds on top of everything: { w, h, pivot, scale, frames: { dir: [RGBA] } }, colours over black, one pixel to
  * scale screen pixels; or { lamps: { dir: [[{ x, y, rx, ry, c, k }]] } } when it is all round glows; or nothing.
- * opts: { dirs: 1|8|16 (the effect's own number otherwise), fps, seed, palette (a name in src/iso/palettes.js; Wildgrave's common colours otherwise), options, hold, glow (1: the light in full), lamps: false (always a sheet) }.
+ * opts: { view: "topdown" (otherwise) | "iso", dirs: 1|8|16 (the effect's own number otherwise), fps, seed, palette (a name in src/iso/palettes.js,
+ * or "common": the colours it is written in; the effect's own palette otherwise), options, hold, glow (1: the light in full), lamps: false (always a sheet) }.
  */
-export function renderIso(fx, opts = {}) {
+export const renderIso = (fx, opts = {}) => through(opts.view ?? VIEW, () => render(fx, opts));
+function render(fx, opts) {
   const { iso, meta } = fx.mod, { size: [W, H], origin: [OX, OY] } = stageOf(fx.mod, opts.options), dirs = dirNames(opts.dirs ?? iso.dirs ?? 1), fps = opts.fps ?? FPS;
   const steps = meta.loop ? Math.max(1, Math.round(meta.duration * fps)) : Math.ceil(meta.duration * fps - 1e-6) + 1, dt = meta.loop ? meta.duration / steps : 1 / fps;
-  const given = opts.palette ? { ...paletteOptions(opts.palette, fx.mod), ...opts.options } : opts.options;
+  const palette = opts.palette === COMMON ? undefined : opts.palette ?? iso.palette, given = palette ? { ...paletteOptions(palette, fx.mod), ...opts.options } : opts.options;
   // which steps are kept, and for how long
   const from = iso.tail && !meta.loop ? Math.round(iso.tail * fps) : Infinity, hold = opts.hold ?? HOLD, kept = [];
   for (let i = 0; i < steps; i += i < from ? 1 : hold) kept.push(i);
@@ -67,7 +74,7 @@ export function renderIso(fx, opts = {}) {
   let x0 = OX, y0 = OY, x1 = OX, y1 = OY, last = -1, spill = 0, round = true, options;
   for (const l of LAYERS) raw[l] = {};
   for (const dir of dirs) {
-    const inst = createFx(fx.mod, { ...given, ...(opts.seed === undefined ? {} : { seed: opts.seed }), view: "iso", dir, x: OX, y: OY });
+    const inst = createFx(fx.mod, { ...given, ...(opts.seed === undefined ? {} : { seed: opts.seed }), view: camera().name, dir, x: OX, y: OY });
     options = inst.options;
     for (const l of LAYERS) raw[l][dir] = [];
     lights[dir] = []; lamps[dir] = [];
@@ -115,7 +122,7 @@ export function renderIso(fx, opts = {}) {
   const lift = Math.round(-project(0, 0, typeof iso.lift === "function" ? iso.lift(options) : iso.lift ?? 0)[1]);
   const any = dirs.some((d) => lights[d].slice(0, n).some((f) => f.some((c) => bright(c) >= FAINT)));
   const light = !any ? undefined : round && opts.lamps !== false ? { lamps: Object.fromEntries(dirs.map((d) => [d, lamps[d].slice(0, n)])) } : lightOf(lights, cw, ch, [OX + M, OY + M], n, opts.glow ?? GLOW);
-  return { w, h, pivot: [OX - x0, OY - y0], fps: 1 / dt, n, loop: !!meta.loop, times, index, tail: tail < 0 ? undefined : tail, dirs, layers, radius, lift, spill, frames, light, palette: opts.palette };
+  return { w, h, pivot: [OX - x0, OY - y0], fps: 1 / dt, n, loop: !!meta.loop, times, index, tail: tail < 0 ? undefined : tail, dirs, layers, radius, lift, spill, frames, light, view: camera().name, palette, named: opts.palette && opts.palette !== iso.palette ? opts.palette : undefined };
 }
 const bright = (c) => Math.max(c & 255, (c >>> 8) & 255, (c >>> 16) & 255);
 /** The light of every frame, cut to what is lit, k x k screen pixels to one. The colours lie over black: they are simply added. */
@@ -161,13 +168,14 @@ export const fileName = (id) => id.split("/").pop().replace(/^_+/, "").replace(/
 const drawn = (d, i) => d[i + 3] > 0, lit = (d, i) => d[i] + d[i + 1] + d[i + 2] > 2;
 /**
  * What the game takes over: [{ name, png (or nothing), json, w, h, data }]. First all the layers in one sheet, then the light, in a sheet of its own or
- * as a list. Drawn in a palette of its own, an effect's sheets bear its name (heal_aoe_cleric) and list its colours. In `frames` come layer after layer, in a layer row after row, in a row frame after frame, each cut to what is on it.
+ * as a list. Asked for in another palette than its own, an effect's sheets bear that one's name (hit_spark_knight). In `frames` come layer after layer, in a layer row after row, in a row frame after frame, each cut to what is on it.
  */
-export function isoSheets(fx, r) {
-  const base = fileName(fx.id) + (r.palette ? `_${r.palette}` : ""), { n, dirs } = r, ms = r.times.map((t) => Math.round((1000 * t) / r.fps));
+export const isoSheets = (fx, r) => through(r.view, () => sheets(fx, r));
+function sheets(fx, r) {
+  const base = fileName(fx.id) + (r.named ? `_${r.named}` : ""), { n, dirs } = r, ms = r.times.map((t) => Math.round((1000 * t) / r.fps));
   const common = {
     frames: n, rows: dirs, row_angles_deg: dirs.map((d) => (d === "omni" ? null : round((viewOf(d).screen * 180) / Math.PI))),
-    durations_ms: ms, fps: round(r.fps), loop: r.loop, afterglow_from: r.tail ?? null, radius_cells: round(r.radius), lift_px: r.lift, perspective_y: TILE[1] / TILE[0],
+    durations_ms: ms, fps: round(r.fps), loop: r.loop, afterglow_from: r.tail ?? null, radius_cells: round(r.radius), lift_px: r.lift, view: r.view, perspective_y: camera().depth,
     ...(r.palette ? { palette: r.palette, palette_colors: colorsOf(r.palette) } : {}),
   };
   // rim: the light is stretched smoothly, so each piece keeps a black edge to run out into
@@ -209,10 +217,12 @@ export function softGlow(size = 128) {
 /** What the sheets take in the graphics card, in MB: four bytes a pixel. */
 export const megabytes = (sheets) => sheets.reduce((n, s) => n + s.w * s.h * 4, 0) / 1048576;
 
-/** `node tools/render.mjs ... --view iso` */
+/** `node tools/render.mjs ... --view topdown`, or iso */
 export async function renderIsoCommand(patterns, flags) {
   let failed = 0, ids;
   try {
+    through(flags.view, () => {});
+    if (flags.palette && flags.palette !== COMMON) paletteOf(flags.palette);
     ids = isoIds(patterns, flags.as);
   } catch (e) {
     console.error(e.message);
@@ -222,16 +232,16 @@ export async function renderIsoCommand(patterns, flags) {
   for (const id of ids) {
     try {
       const fx = await loadIso(id, flags.as);
-      const r = renderIso(fx, { dirs: flags.dirs && +flags.dirs, fps: flags.fps ? +flags.fps : undefined, seed: flags.seed ? +flags.seed : undefined, palette: flags.palette, options: flags.opts ? JSON.parse(flags.opts) : undefined });
+      const r = renderIso(fx, { view: flags.view, dirs: flags.dirs && +flags.dirs, fps: flags.fps ? +flags.fps : undefined, seed: flags.seed ? +flags.seed : undefined, palette: flags.palette, options: flags.opts ? JSON.parse(flags.opts) : undefined });
       if (r.spill) console.error(`${id}  ${r.spill} px fell outside iso.size: grow it`);
-      const dir = join(out, id.replace(/(^|\/)_/, "$1"), "iso"), made = [], sheets = isoSheets(fx, r);
-      for (const s of sheets) {
+      const dir = join(out, id.replace(/(^|\/)_/, "$1"), flags.view), made = [], all = isoSheets(fx, r);
+      for (const s of all) {
         if (s.png) made.push(save(join(dir, `${s.name}.png`), s.png));
         made.push(save(join(dir, `${s.name}.json`), JSON.stringify(s.json)));
         if (s.json.lamps) save(join(out, "soft_glow.png"), softGlow());
       }
-      if (flags.gif) made.push(await preview(join(dir, `${sheets[0].name}.gif`), r, +(flags.scale ?? 2)));
-      console.log(`${id}  ${r.dirs.length} direction(s) x ${r.n} frames, ${r.w}x${r.h}, pivot ${r.pivot}, ${megabytes(sheets).toFixed(2)} MB  ->  ${made.join("  ")}`);
+      if (flags.gif) made.push(await preview(join(dir, `${all[0].name}.gif`), r, +(flags.scale ?? 2)));
+      console.log(`${id}  ${r.dirs.length} direction(s) x ${r.n} frames, ${r.w}x${r.h}, pivot ${r.pivot}, ${megabytes(all).toFixed(2)} MB  ->  ${made.join("  ")}`);
     } catch (e) {
       failed++;
       console.error(`${id}  FAILED: ${e.stack ?? e}`);

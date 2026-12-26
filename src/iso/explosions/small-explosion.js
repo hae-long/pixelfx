@@ -9,7 +9,7 @@ import { EARTH, FIRE, SMOKE, STEEL, boulder, brokenHoop, burst, heading, inked, 
 const F = 1 / 12, END = 1.75;
 
 export const meta = { ...side, duration: END, fps: 12, options: { palette: FIRE, smoke: SMOKE, earth: EARTH, iron: STEEL, rim: "#4a1420", ash: "#736e70", haze: "#b0775a", radius: 1.5, seed: 9 } };
-export const iso = { ...stage(210, 40), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 1 / 6, at: [96, 30, 0] } };
+export const iso = { palette: "engineer", ...stage(210, 46), dirs: 1, radius: (o) => o.radius, soft: true, tail: 7 * F, show: { t: 1 / 6, at: [96, 30, 0] } };
 
 export function create(o) {
   const C = o.palette.map(hex), E = o.earth.map(hex), I = o.iron.map(hex), S = o.smoke.map(hex), R = cells(o.radius), k = Math.sqrt(o.radius / 1.5), rng = new Rng(o.seed);

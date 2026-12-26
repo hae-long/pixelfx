@@ -16,25 +16,31 @@ Claude](https://www.spritefusion.com/blog/how-to-make-good-pixel-art-effects-wit
 your eyes, feed your references. One-shot prompts make mediocre effects. Drafts you render, look at and refine
 make good ones.
 
-## In this fork: the quarter view comes first
+## In this fork: the game's top-down view comes first
 
-This fork makes effects for the quarter view of the game Wildgrave. A request that doesn't name a view means the
-quarter view, for new effects as well as existing ones. Everything below this section describes upstream's side view:
-its method, toolkit and quality bar still hold, but its coordinates, its single direction and its canvas sizes don't.
-Read `AGENTS.md` for the purpose, the user's decisions and which Wildgrave documents to read, and `docs/QUARTER_VIEW.md`
-for how to write one: the file goes in `src/iso/<category>/<name>.js`, next to the side view in `src/fx`, not over it.
+This fork makes effects for the screen of the game Wildgrave: a top-down view in which things show their fronts. The
+ground is seen from straight above, in square cells, so a circle on it is a circle; whatever stands on it is seen from
+the front and rises up the screen. A request that doesn't name a view means this one, for new effects as well as existing
+ones. (Until 2026-12-26 the game had a quarter view, with diamond cells and flattened circles. Don't go back to it: the
+name `iso` in paths and commands is only left over.) Everything below this section describes upstream's side view: its
+method, toolkit and quality bar still hold, but its coordinates, its single direction and its canvas sizes don't.
+Read `AGENTS.md` for the purpose, the user's decisions and which Wildgrave documents to read, and
+`docs/WILDGRAVE_VIEW.md` for how to write one: the file goes in `src/iso/<category>/<name>.js`, next to the side view in
+`src/fx`, not over it.
 
 ```
-node tools/iso.mjs look <id>                 # side view and quarter view on the game's trial scene
-node tools/iso.mjs compare <id> --quick      # before the light and now, by day and at night, and the memory it takes
-node tools/render.mjs <id> --view iso        # sheets for the game; --palette cleric draws them in a class's own colours (a draft)
-node tools/iso.mjs verify                    # the projection, every quarter-view effect, the side view intact
+node tools/iso.mjs look <id>                 # side view and the game's view, on the game's own ground
+node tools/iso.mjs compare <id> --quick      # another commit and now, by day and at night, and the memory it takes
+node tools/render.mjs <id> --view topdown    # sheets for the game, in the effect's own palette; --palette mage for another
+node tools/iso.mjs verify                    # the projection, every effect in src/iso, the side view intact
 ```
 
 Settle these before the first draft, and check them again before you call it done:
 
-- **Ground.** What lies on the floor (rings, cracks, frost, sigils) is laid out on the ground plane and projected, never
-  drawn as a strip along y = 0. Debris and sparks land all over the floor, not on one line.
+- **Ground.** What lies on the floor (rings, cracks, frost, sigils) is laid out on the ground plane, round where it is
+  round, never flattened and never a strip along y = 0. Debris and sparks land all over the floor, not on one line.
+- **Bodies.** What goes round a body (a ring at the waist, stars over the head) has the depth of the body, not of the
+  floor: `deep`, `belt`, `view.about`.
 - **Height.** What rises or falls moves straight up or down the screen from its own spot on the ground.
 - **Direction.** Every direction is drawn on its own, none mirrored; `AGENTS.md` says how many. An effect that looks the
   same from everywhere has a single one.
@@ -42,19 +48,21 @@ Settle these before the first draft, and check them again before you call it don
   The part in front stays low, so the body stays readable.
 - **Pivot.** The feet, or the centre of the effect on the floor, in every direction and every layer.
 - **Size.** The game's own size in 1 px dots, never an enlarged picture. A ground circle covers the range the game's
-  rules give it; one wider than 2 cells has 2 px lines.
+  rules give it, exactly and in every direction; one wider than 2 cells has 2 px lines.
+- **Colours.** The drawing keeps to one palette of `src/iso/palettes.js`, named in `iso.palette`: the class's or the
+  element's.
 - **Light.** Every effect has a `light(p)`, kept apart from the drawing and added on top of the night. An effect without
   it, flat and opaque, is the old rule: don't go back to it.
 - **Translucency and afterglow.** Skills, ultimates and explosions (`iso.soft`) use translucent smoke, veils and fades: the
   hit is told within 0.6 s, all of it is over within 1.5 to 2 s. What clings to hordes of enemies, hit sparks, slashes and
   projectiles stay opaque.
-- **Memory.** Every effect has a budget in the graphics card (`docs/QUARTER_VIEW.md`); `compare` prints what it takes.
-- **Look.** Judge it on the trial scene by day and at night, not on a side-view backdrop.
+- **Memory.** Every effect has a budget in the graphics card (`docs/WILDGRAVE_VIEW.md`); `compare` prints what it takes.
+- **Look.** Judge it on the game's ground by day and at night, not on a side-view backdrop.
 
 ## Before anything
 
 1. Work in a pixelfx checkout. If the working directory has no `tools/render.mjs`, clone one next to the
-   project: `git clone -b quarter-view https://github.com/hae-long/pixelfx`. No install step: the tools use only Node.
+   project: `git clone -b wildgrave https://github.com/hae-long/pixelfx`. No install step: the tools use only Node.
 2. Check it runs: `node tools/render.mjs fire/torch` writes `records/fire/torch/contact.png`. Open that PNG with
    your image-reading tool. That contact sheet is how you see every effect from now on.
 
