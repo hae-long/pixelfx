@@ -8,6 +8,8 @@
 
 **시점이 바뀐 경위:** 2026-12-25까지는 쿼터뷰(마름모 칸, 2:1 타원)였습니다. 2026-12-26에 사용자가 시점마다의 그림을 견준 뒤 앞면이 보이는 탑다운으로 바꿨습니다(Wildgrave의 ADR-0006). **쿼터뷰로 돌아가지 않습니다.** `src/iso/`, `tools/iso.mjs`, `iso` 같은 이름과 원격 브랜치 `quarter-view`는 그때의 흔적입니다.
 
+**일이 들어오는 길:** 이 fork는 Wildgrave 전용입니다. 효과 작업은 보통 Wildgrave에서 시작한 세션이 그 저장소의 프로젝트 스킬 `wildgrave-fx-sheet`로 이 폴더를 열어 진행합니다. 여기에서 바로 시작한 세션도 같은 규칙을 따릅니다. 이미 있는 효과를 뽑기만 할 때는 이 파일의 나머지와 `docs/`를 읽지 않아도 됩니다.
+
 사용자에게는 공손하고 간결한 한국어로 핵심부터 보고합니다. 코드 식별자는 영어로 씁니다.
 
 ## 확정한 것 (사용자 결정, 2026-12-25와 26)
@@ -30,7 +32,9 @@
 ## 하지 않을 것
 
 - 원본의 옆 화면 동작을 바꾸지 않습니다. 게임의 시점은 `view: "topdown"`, `--view topdown` 옵션과 새 파일로 추가하고, upstream 파일은 연결 지점만 작게 고칩니다. 이전 쿼터뷰는 비교용 옵션(`iso`)으로만 남깁니다.
-- Wildgrave 저장소(`D:\workspace\wildgrave`)를 수정하지 않습니다. 다른 에이전트가 작업하는 곳입니다. 읽기만 하고, 그쪽 Python 도구는 `python -B`로 돌려 결과를 이 저장소의 `.look/`에 씁니다. 고칠 문장이나 기능은 `.handoff/wildgrave.md` 한 곳에 계속 모으고 변경 전후 표로 보고합니다. 전달은 사용자가 합니다. 비공개 저장소의 내용이라 이 파일은 git에 올리지 않습니다.
+- 이 폴더에서 시작한 세션은 Wildgrave 저장소(`D:\workspace\wildgrave`)를 수정하지 않습니다. 읽기만 하고, 그쪽 Python 도구는 `python -B`로 돌려 결과를 이 저장소의 `.look/`에 씁니다. 게임 쪽에서 고칠 것은 보고에 적고, Wildgrave 세션이 그 저장소의 `docs/production/FX_SHEET.md`에 반영합니다.
+- Wildgrave에서 시작한 세션은 그 저장소의 지침대로 양쪽을 고치되 커밋은 저장소마다 따로 합니다. 어느 쪽에서 시작했든 한 폴더는 한 번에 한 명만 고칩니다.
+- 이 저장소는 공개이고 Wildgrave는 비공개입니다. Wildgrave의 기획 문장, 코드, 그림을 여기에 커밋하지 않습니다.
 - patch-gg/pixelfx에 push, PR, 이슈를 만들지 않습니다.
 - 배포, Patch 게시, GitHub Actions를 쓰지 않습니다.
 - 유료 API, 승인 없는 새 의존성, git worktree를 쓰지 않습니다.
@@ -53,10 +57,11 @@
 | 상태 효과 | `docs/design/rules/combat.md` |
 | 정한 것의 목록 | `docs/design/decisions.md` |
 | 시트 변환 | `.claude/skills/wildgrave-fx-sheet/SKILL.md`, `tools/fx_sheet.py` |
+| 게임이 시트를 읽고 그리는 데 필요한 것, 바뀌는 짝 | `docs/production/FX_SHEET.md` |
 | 게임이 읽는 시트의 필드 | `view/fx_sheet.gd`, `assets/art/fx/*.json` |
 | 게임이 직접 그리는 효과 | `tools/build_fx_art.py` |
 | 외부 스킬과 pixelfx의 쓰임 | `docs/production/AGENT_TOOLING.md` |
-| 확정된 영웅의 그림 | `tools/heroes/art/` |
+| 확정된 영웅의 그림 | 게임에 들어간 것은 `assets/art/units/`와 `assets/art/weapons/`, 아직 아닌 것은 `tools/heroes/art/` |
 | 이미 뽑아 둔 옆 화면 시트 | `.asset-work/fx/` |
 
 ## 효과를 만들 때
@@ -85,5 +90,5 @@
 - 기다림: 다시 그린 19종과 팔레트 짝에 대한 사용자의 확인. 그림은 `.look/topdown/`에 있습니다. 확인을 받기 전에는 다음 묶음을 시작하지 않습니다.
 - `[제안]`으로 둔 것: 높이의 화면 비율(cos 30°), 몸을 두르는 것의 깊이(몸 그림과 같은 30°).
 - 만들지 않음(보류 확정): `weather/fireflies`, `melee/thrust`, `projectiles/cannonball`, `nature/root-snare`, `status/slowed`. 게임에 짝이 없거나 쓸 곳이 애매합니다. `thrust`는 암살자의 공격 그림이 정해지면 다시 봅니다.
-- 기다림: `.handoff/wildgrave.md`의 도구와 코드 항목. 그 전까지는 게임 쪽 변환 없이 이 저장소의 시트와 비교 이미지로만 검증합니다.
+- 기다림: Wildgrave의 로드맵 그림 10번(`docs/production/FX_SHEET.md`의 도구와 코드). 그 전까지는 게임 쪽 변환 없이 이 저장소의 시트와 비교 이미지로만 검증합니다.
 - 나중: Wildgrave 영웅의 공격 동작이 확정되면 `melee/sword-slash`의 8방향을 그 그림에 다시 맞춥니다. 특히 `up`은 지금 궤적을 일찍 끝내 두었습니다. `hit-spark`와 `crit-hit`를 보여 주는 자세(`SWING`)도 같이 봅니다.
